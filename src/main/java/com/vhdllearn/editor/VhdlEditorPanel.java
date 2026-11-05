@@ -4,12 +4,20 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.Graphics;
 import java.awt.GraphicsEnvironment;
+import java.awt.Rectangle;
+import java.awt.Shape;
 import java.awt.event.ActionEvent;
+import java.awt.event.MouseEvent;
+import java.awt.geom.Rectangle2D;
+import com.vhdllearn.ghdl.GhdlDiagnostic;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
@@ -23,6 +31,11 @@ import javax.swing.event.UndoableEditEvent;
 import javax.swing.text.AbstractDocument;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.Element;
+import javax.swing.text.Highlighter;
+import javax.swing.text.JTextComponent;
+import javax.swing.text.LayeredHighlighter;
+import javax.swing.text.Position;
+import javax.swing.text.View;
 import javax.swing.undo.UndoManager;
 
 /**
@@ -57,7 +70,16 @@ public class VhdlEditorPanel extends JPanel {
         public boolean getScrollableTracksViewportWidth() {
             return getUI().getPreferredSize(this).width <= getParent().getSize().width;
         }
+
+        // Al pasar el ratón sobre un subrayado se muestra el mensaje de GHDL.
+        @Override
+        public String getToolTipText(MouseEvent e) {
+            return diagnosticTooltip(viewToModel2D(e.getPoint()));
+        }
     };
+    /** Subrayados activos: posición en el documento y mensaje. */
+    private record Mark(Position start, Position end, GhdlDiagnostic diag, Object tag) { }
+    private final List<Mark> marks = new ArrayList<>();
     private final UndoManager undoManager = new UndoManager();
     private File file;
     private boolean modified;
@@ -75,6 +97,7 @@ public class VhdlEditorPanel extends JPanel {
         textPane.setMargin(new java.awt.Insets(4, 6, 4, 6));
 
         new VhdlSyntaxHighlighter(textPane);
+        javax.swing.ToolTipManager.sharedInstance().registerComponent(textPane);
 
         JScrollPane scroll = new JScrollPane(textPane);
         scroll.setRowHeaderView(new LineNumberGutter(textPane));
@@ -261,6 +284,144 @@ public class VhdlEditorPanel extends JPanel {
         Element root = textPane.getDocument().getDefaultRootElement();
         int pos = textPane.getCaretPosition();
         return pos - root.getElement(root.getElementIndex(pos)).getStartOffset() + 1;
+    }
+
+    // ------------------------------------------------------ diagnósticos GHDL
+
+    /** Sustituye los subrayados de error/aviso por los indicados. */
+    public void setDiagnostics(List<GhdlDiagnostic> diagnostics) {
+        Highlighter h = textPane.getHighlighter();
+        for (Mark m : marks) {
+            h.removeHighlight(m.tag());
+        }
+        marks.clear();
+        for (GhdlDiagnostic d : diagnostics) {
+            if (d.severity() == GhdlDiagnostic.Severity.NOTE) {
+                continue;
+            }
+            int[] range = tokenRange(d.line(), d.column());
+            if (range == null) {
+                continue;
+            }
+            Color c = d.isError() ? new Color(0xE53935) : new Color(0xF0A000);
+            try {
+                Object tag = h.addHighlight(range[0], range[1], new SquigglePainter(c));
+                marks.add(new Mark(textPane.getDocument().createPosition(range[0]),
+                        textPane.getDocument().createPosition(range[1]), d, tag));
+            } catch (BadLocationException ignored) {
+                // posición fuera del texto actual
+            }
+        }
+        textPane.repaint();
+    }
+
+    /** Coloca el cursor en la línea/columna indicadas (columna con tabuladores de 8, como GHDL). */
+    public void goTo(int line, int ghdlColumn) {
+        Element root = textPane.getDocument().getDefaultRootElement();
+        if (line < 1 || line > root.getElementCount()) {
+            return;
+        }
+        int offset = offsetOf(root.getElement(line - 1), ghdlColumn);
+        textPane.setCaretPosition(offset);
+        textPane.requestFocusInWindow();
+        try {
+            Rectangle2D r = textPane.modelToView2D(offset);
+            if (r != null) {
+                Rectangle vis = r.getBounds();
+                vis.grow(0, textPane.getVisibleRect().height / 3);
+                textPane.scrollRectToVisible(vis);
+            }
+        } catch (BadLocationException ignored) {
+            // nada que desplazar
+        }
+    }
+
+    /** Desde la columna de GHDL hasta el final de la palabra (o un carácter si no hay palabra). */
+    private int[] tokenRange(int line, int ghdlColumn) {
+        Element root = textPane.getDocument().getDefaultRootElement();
+        if (line < 1 || line > root.getElementCount()) {
+            return null;
+        }
+        Element el = root.getElement(line - 1);
+        int start = offsetOf(el, ghdlColumn);
+        int lineEnd = el.getEndOffset() - 1;
+        try {
+            String rest = textPane.getDocument().getText(start, Math.max(0, lineEnd - start));
+            int n = 0;
+            while (n < rest.length() && (Character.isLetterOrDigit(rest.charAt(n)) || rest.charAt(n) == '_')) {
+                n++;
+            }
+            if (n == 0) {
+                if (start >= lineEnd && start > el.getStartOffset()) {
+                    start--;              // p. ej. "falta ';'" al final de la línea
+                }
+                n = 1;
+            }
+            return new int[]{start, Math.min(start + n, el.getEndOffset())};
+        } catch (BadLocationException ex) {
+            return null;
+        }
+    }
+
+    private int offsetOf(Element lineEl, int ghdlColumn) {
+        int start = lineEl.getStartOffset();
+        int end = lineEl.getEndOffset() - 1;
+        try {
+            String text = textPane.getDocument().getText(start, end - start);
+            int col = 1;
+            int i = 0;
+            while (i < text.length() && col < ghdlColumn) {
+                col = text.charAt(i) == '\t' ? ((col - 1) / 8 + 1) * 8 + 1 : col + 1;
+                i++;
+            }
+            return start + i;
+        } catch (BadLocationException ex) {
+            return start;
+        }
+    }
+
+    private String diagnosticTooltip(int pos) {
+        StringBuilder sb = new StringBuilder();
+        for (Mark m : marks) {
+            if (pos >= m.start().getOffset() && pos <= m.end().getOffset()) {
+                sb.append(sb.isEmpty() ? "<html>" : "<br>")
+                        .append(m.diag().isError() ? "✖ " : "⚠ ")
+                        .append(m.diag().message().replace("&", "&amp;").replace("<", "&lt;"));
+            }
+        }
+        return sb.isEmpty() ? null : sb.append("</html>").toString();
+    }
+
+    /** Subrayado ondulado estilo IDE. */
+    private static final class SquigglePainter extends LayeredHighlighter.LayerPainter {
+        private final Color color;
+
+        SquigglePainter(Color color) {
+            this.color = color;
+        }
+
+        @Override
+        public void paint(Graphics g, int p0, int p1, Shape bounds, JTextComponent c) {
+            // solo se usa paintLayer
+        }
+
+        @Override
+        public Shape paintLayer(Graphics g, int p0, int p1, Shape viewBounds, JTextComponent c, View view) {
+            try {
+                Shape s = view.modelToView(p0, Position.Bias.Forward, p1, Position.Bias.Backward, viewBounds);
+                Rectangle r = s.getBounds();
+                g.setColor(color);
+                int y = r.y + r.height - 2;
+                int w = Math.max(r.width, 6);
+                for (int x = r.x; x < r.x + w; x += 4) {
+                    g.drawLine(x, y, x + 2, y - 2);
+                    g.drawLine(x + 2, y - 2, x + 4, y);
+                }
+                return r;
+            } catch (BadLocationException ex) {
+                return null;
+            }
+        }
     }
 
     public int getLineCount() {

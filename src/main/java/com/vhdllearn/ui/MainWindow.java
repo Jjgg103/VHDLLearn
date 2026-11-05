@@ -1,7 +1,9 @@
 package com.vhdllearn.ui;
 
 import com.vhdllearn.editor.VhdlEditorPanel;
+import com.vhdllearn.ghdl.GhdlRunner;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
@@ -9,6 +11,18 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
+import javax.swing.ButtonGroup;
+import javax.swing.JButton;
+import javax.swing.JCheckBoxMenuItem;
+import javax.swing.JRadioButtonMenuItem;
+import javax.swing.Timer;
 import javax.swing.AbstractAction;
 import javax.swing.Action;
 import javax.swing.BorderFactory;
@@ -36,6 +50,19 @@ public class MainWindow extends JFrame {
     private final VhdlEditorPanel editor = new VhdlEditorPanel();
     private final CircuitPanel circuitPanel = new CircuitPanel();
     private final JSplitPane splitPane;
+    private final JSplitPane verticalSplit;
+    private final GhdlConsolePanel console = new GhdlConsolePanel();
+    private final Optional<GhdlRunner> ghdl = GhdlRunner.locate();
+    private GhdlRunner.Options ghdlOptions = GhdlRunner.Options.defaults();
+    private boolean liveCheck = true;
+    private boolean busy;
+    private Path lastWave;
+    private final AtomicLong checkGeneration = new AtomicLong();
+    private final Timer checkTimer = new Timer(700, e -> liveCheck());
+    private final ExecutorService buildWorker = daemonExecutor("ghdl-compilacion");
+    private final ExecutorService checkWorker = daemonExecutor("ghdl-verificacion");
+    private final List<javax.swing.Action> ghdlActions = new java.util.ArrayList<>();
+    private javax.swing.Action wavesAction;
     private final JLabel statusBar = new JLabel(" ");
     private final JFileChooser fileChooser = new JFileChooser();
 
@@ -55,14 +82,30 @@ public class MainWindow extends JFrame {
         statusBar.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
 
         getContentPane().setLayout(new BorderLayout());
-        getContentPane().add(splitPane, BorderLayout.CENTER);
+        verticalSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, splitPane, console);
+        verticalSplit.setResizeWeight(0.75);
+        verticalSplit.setContinuousLayout(true);
+        verticalSplit.setOneTouchExpandable(true);
+        // JSplitPane reserva F6 (cambiar de panel); se libera para "Ver ondas".
+        for (JSplitPane sp : new JSplitPane[]{splitPane, verticalSplit}) {
+            sp.getInputMap(JSplitPane.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+                    .put(KeyStroke.getKeyStroke(KeyEvent.VK_F6, 0), "none");
+        }
+        getContentPane().add(verticalSplit, BorderLayout.CENTER);
         getContentPane().add(statusBar, BorderLayout.SOUTH);
         setJMenuBar(createMenuBar());
 
         editor.setOnStateChange(this::updateTitleAndStatus);
         // El circuito se redibuja en tiempo real con cada cambio del código.
         circuitPanel.setSource(editor::getText);
-        editor.setOnTextChange(circuitPanel::scheduleRefresh);
+        editor.setOnTextChange(() -> {
+            circuitPanel.scheduleRefresh();
+            if (liveCheck) {
+                checkTimer.restart();
+            }
+        });
+        checkTimer.setRepeats(false);
+        setupGhdl();
         circuitPanel.refresh();
         updateTitleAndStatus();
 
@@ -70,6 +113,7 @@ public class MainWindow extends JFrame {
             @Override
             public void windowOpened(WindowEvent e) {
                 splitPane.setDividerLocation(0.5);
+                verticalSplit.setDividerLocation(0.75);
                 editor.focusEditor();
             }
 
@@ -111,6 +155,8 @@ public class MainWindow extends JFrame {
         editMenu.add(item(action("Seleccionar todo", e -> editor.selectAll()), KeyEvent.VK_A, 0));
         bar.add(editMenu);
 
+        bar.add(createGhdlMenu());
+
         return bar;
     }
 
@@ -132,6 +178,262 @@ public class MainWindow extends JFrame {
         JMenuItem mi = new JMenuItem(a);
         mi.setAccelerator(KeyStroke.getKeyStroke(key, InputEvent.CTRL_DOWN_MASK | extraModifiers));
         return mi;
+    }
+
+    // ------------------------------------------------------------------ GHDL
+
+    private JMenu createGhdlMenu() {
+        JMenu m = new JMenu("GHDL");
+        m.setMnemonic(KeyEvent.VK_G);
+
+        javax.swing.Action check = action("Verificar sintaxis", e -> runGhdl("Verificando",
+                (r) -> r.analyze(editor.getText(), ghdlOptions)));
+        javax.swing.Action sim = action("Compilar y simular", e -> runGhdl("Simulando",
+                (r) -> r.simulate(editor.getText(), ghdlOptions)));
+        wavesAction = action("Ver ondas en GTKWave", e -> openWaves());
+        wavesAction.setEnabled(false);
+        ghdlActions.add(check);
+        ghdlActions.add(sim);
+
+        m.add(fkey(check, KeyEvent.VK_F7));
+        m.add(fkey(sim, KeyEvent.VK_F5));
+        m.add(fkey(wavesAction, KeyEvent.VK_F6));
+        m.addSeparator();
+
+        JCheckBoxMenuItem live = new JCheckBoxMenuItem("Verificación automática al escribir", liveCheck);
+        live.addActionListener(e -> {
+            liveCheck = live.isSelected();
+            if (liveCheck) {
+                liveCheck();
+            } else {
+                checkGeneration.incrementAndGet();
+                editor.setDiagnostics(List.of());
+            }
+        });
+        m.add(live);
+
+        JMenu std = new JMenu("Estándar VHDL");
+        ButtonGroup g = new ButtonGroup();
+        for (String[] opt : new String[][]{{"93c", "VHDL-93 (flexible)"}, {"02", "VHDL-2002"}, {"08", "VHDL-2008"}}) {
+            JRadioButtonMenuItem it = new JRadioButtonMenuItem(opt[1], opt[0].equals(ghdlOptions.std()));
+            it.addActionListener(e -> {
+                ghdlOptions = new GhdlRunner.Options(opt[0], ghdlOptions.synopsys(),
+                        ghdlOptions.stopTime(), ghdlOptions.topEntity());
+                liveCheck();
+            });
+            g.add(it);
+            std.add(it);
+        }
+        m.add(std);
+
+        JCheckBoxMenuItem syn = new JCheckBoxMenuItem(
+                "Permitir paquetes de Synopsys (std_logic_unsigned...)", ghdlOptions.synopsys());
+        syn.addActionListener(e -> {
+            ghdlOptions = new GhdlRunner.Options(ghdlOptions.std(), syn.isSelected(),
+                    ghdlOptions.stopTime(), ghdlOptions.topEntity());
+            liveCheck();
+        });
+        m.add(syn);
+
+        m.add(new JMenuItem(action("Tiempo de simulación...", e -> askStopTime())));
+        m.add(new JMenuItem(action("Entidad superior...", e -> askTopEntity())));
+
+        for (int i = 0; i < m.getItemCount(); i++) {
+            if (m.getItem(i) != null && ghdl.isEmpty()) {
+                m.getItem(i).setEnabled(false);
+            }
+        }
+
+        JButton bCheck = GhdlConsolePanel.button("Verificar", "Analizar con GHDL (F7)",
+                () -> check.actionPerformed(null));
+        JButton bSim = GhdlConsolePanel.button("▶ Simular", "Compilar y simular con GHDL (F5)",
+                () -> sim.actionPerformed(null));
+        JButton bWave = new JButton(wavesAction);
+        bWave.setText("Ondas");
+        bWave.setToolTipText("Abrir las ondas de la última simulación en GTKWave (F6)");
+        bWave.setMargin(new java.awt.Insets(2, 8, 2, 8));
+        bWave.setFocusable(false);
+        bCheck.setEnabled(ghdl.isPresent());
+        bSim.setEnabled(ghdl.isPresent());
+        console.addAction(bCheck);
+        console.addAction(bSim);
+        console.addAction(bWave);
+        return m;
+    }
+
+    private static JMenuItem fkey(javax.swing.Action a, int key) {
+        JMenuItem mi = new JMenuItem(a);
+        mi.setAccelerator(KeyStroke.getKeyStroke(key, 0));
+        return mi;
+    }
+
+    private static ExecutorService daemonExecutor(String name) {
+        return Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, name);
+            t.setDaemon(true);
+            return t;
+        });
+    }
+
+    private void setupGhdl() {
+        console.setOnDiagnosticClicked(d -> editor.goTo(d.line(), d.column()));
+        if (ghdl.isEmpty()) {
+            console.setStatus("GHDL no encontrado", new Color(0xC62828));
+            console.info("No se encontró GHDL en el PATH.\n"
+                    + "Instálalo (p. ej. 'sudo apt install ghdl') o indica su ruta con\n"
+                    + "-Dghdl.path=/ruta/a/ghdl o la variable de entorno GHDL.\n");
+            return;
+        }
+        GhdlRunner r = ghdl.get();
+        console.setStatus("listo", null);
+        buildWorker.submit(() -> {
+            String v = r.version();
+            SwingUtilities.invokeLater(() -> console.info(v + "  (" + r.executable() + ")\n"
+                    + "F7 verifica, F5 compila y simula, F6 abre las ondas. "
+                    + "Haz clic en un mensaje para ir a esa línea.\n"));
+        });
+        liveCheck();
+    }
+
+    /** Ejecuta una acción de GHDL en segundo plano y muestra el resultado. */
+    private void runGhdl(String verb, Function<GhdlRunner, GhdlRunner.Result> job) {
+        if (ghdl.isEmpty() || busy) {
+            return;
+        }
+        busy = true;
+        ghdlActions.forEach(a -> a.setEnabled(false));
+        checkGeneration.incrementAndGet();      // descartar verificaciones en curso
+        console.clear();
+        console.setStatus(verb + "...", null);
+        long start = System.nanoTime();
+        buildWorker.submit(() -> {
+            GhdlRunner.Result res;
+            try {
+                res = job.apply(ghdl.get());
+            } catch (RuntimeException ex) {
+                res = new GhdlRunner.Result(false, "Error interno: " + ex + "\n", List.of(), null, null);
+            }
+            GhdlRunner.Result r = res;
+            long ms = (System.nanoTime() - start) / 1_000_000;
+            SwingUtilities.invokeLater(() -> {
+                busy = false;
+                ghdlActions.forEach(a -> a.setEnabled(true));
+                console.appendLog(r.log());
+                editor.setDiagnostics(r.diagnostics());
+                if (r.waveFile() != null) {
+                    lastWave = r.waveFile();
+                }
+                wavesAction.setEnabled(lastWave != null && gtkwave().isPresent());
+                long errs = r.errorCount();
+                String extra = r.topEntity() != null ? " · entidad " + r.topEntity() : "";
+                console.setStatus(r.success()
+                        ? "correcto" + extra + " · " + ms + " ms"
+                        : (errs > 0 ? errs + " error" + (errs == 1 ? "" : "es") : "falló") + extra,
+                        r.success() ? new Color(0x2E7D32) : new Color(0xC62828));
+            });
+        });
+    }
+
+    /** Verificación rápida en segundo plano mientras se escribe (solo subrayados). */
+    private void liveCheck() {
+        checkTimer.stop();
+        if (ghdl.isEmpty() || !liveCheck || busy) {
+            return;
+        }
+        String code = editor.getText();
+        GhdlRunner.Options opt = ghdlOptions;
+        long gen = checkGeneration.incrementAndGet();
+        checkWorker.submit(() -> {
+            if (gen != checkGeneration.get()) {
+                return;
+            }
+            GhdlRunner.Result r;
+            try {
+                r = ghdl.get().check(code, opt);
+            } catch (RuntimeException ex) {
+                return;
+            }
+            SwingUtilities.invokeLater(() -> {
+                if (gen == checkGeneration.get()) {
+                    editor.setDiagnostics(r.diagnostics());
+                    long errs = r.errorCount();
+                    console.setStatus(errs == 0 ? "sin errores de sintaxis"
+                            : errs + " error" + (errs == 1 ? "" : "es") + " (pasa el ratón por el subrayado)",
+                            errs == 0 ? new Color(0x2E7D32) : new Color(0xC62828));
+                }
+            });
+        });
+    }
+
+    private void askStopTime() {
+        Object v = JOptionPane.showInputDialog(this,
+                "Tiempo máximo de simulación (p. ej. 100ns, 1us, 5ms).\nVacío = hasta que no haya más eventos.",
+                APP_NAME, JOptionPane.QUESTION_MESSAGE, null, null, ghdlOptions.stopTime());
+        if (v == null) {
+            return;
+        }
+        String t = v.toString().trim().replace(" ", "");
+        if (!t.isEmpty() && !t.matches("(?i)\\d+(\\.\\d+)?(fs|ps|ns|us|ms|sec|s|min|hr)")) {
+            showError("Tiempo no válido: " + v + "\nUsa un número seguido de fs, ps, ns, us, ms o sec.");
+            return;
+        }
+        ghdlOptions = new GhdlRunner.Options(ghdlOptions.std(), ghdlOptions.synopsys(), t, ghdlOptions.topEntity());
+    }
+
+    private void askTopEntity() {
+        String auto = "(automática)";
+        List<String> names = GhdlRunner.entityNames(editor.getText());
+        Object[] choices = java.util.stream.Stream.concat(java.util.stream.Stream.of(auto), names.stream()).toArray();
+        Object current = ghdlOptions.topEntity() == null ? auto : ghdlOptions.topEntity();
+        Object v = JOptionPane.showInputDialog(this,
+                "Entidad que se elabora y simula (normalmente el testbench):",
+                APP_NAME, JOptionPane.QUESTION_MESSAGE, null, choices, current);
+        if (v == null) {
+            return;
+        }
+        ghdlOptions = new GhdlRunner.Options(ghdlOptions.std(), ghdlOptions.synopsys(),
+                ghdlOptions.stopTime(), auto.equals(v) ? null : v.toString());
+    }
+
+    private static Optional<Path> gtkwave() {
+        String path = System.getenv("PATH");
+        if (path == null) {
+            return Optional.empty();
+        }
+        for (String dir : path.split(File.pathSeparator)) {
+            Path p = Path.of(dir, "gtkwave");
+            if (java.nio.file.Files.isExecutable(p)) {
+                return Optional.of(p);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private void openWaves() {
+        Optional<Path> gw = gtkwave();
+        if (lastWave == null || gw.isEmpty()) {
+            showError(gw.isEmpty() ? "No se encontró GTKWave (sudo apt install gtkwave)."
+                    : "Primero simula el diseño (F5).");
+            return;
+        }
+        try {
+            Process p = new ProcessBuilder(gw.get().toString(), lastWave.toString())
+                    .redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            console.info("Abriendo GTKWave...\n");
+            // GTKWave se cierra al instante si las ondas duran 0 ns (diseño sin estímulos).
+            p.onExit().thenAccept(proc -> {
+                if (proc.exitValue() != 0) {
+                    SwingUtilities.invokeLater(() -> console.info(
+                            "GTKWave se cerró (código " + proc.exitValue() + "). Si la simulación duró 0 ns "
+                            + "no hay ondas que mostrar:\nescribe un testbench que cambie las entradas "
+                            + "con 'wait for' y simula de nuevo.\n"));
+                }
+            });
+        } catch (IOException ex) {
+            showError("No se pudo abrir GTKWave:\n" + ex.getMessage());
+        }
     }
 
     // -------------------------------------------------------- acciones archivo

@@ -12,4 +12,21 @@
         <maven.compiler.release>25</maven.compiler.release>
         <exec.mainClass>com.vhdllearn.App</exec.mainClass>
     </properties>
+
+    <build>
+        <plugins>
+            <!-- Permite ejecutar la aplicación con: java -jar target/VHDLLearn-1.0-SNAPSHOT.jar -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <archive>
+                        <manifest>
+                            <mainClass>${exec.mainClass}</mainClass>
+                        </manifest>
+                    </archive>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 </project>

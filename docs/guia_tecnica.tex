@@ -1,0 +1,901 @@
+% Guía técnica de VHDLLearn
+% Compilar con pdfLaTeX:
+%   pdflatex guia_tecnica.tex   (dos veces, para el índice y las referencias)
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{pmboxdraw}   % caracteres de árbol (├──) en los bloques Verbatim
+% Español a partir del archivo de idioma de babel (no requiere babel-spanish).
+% Usa los patrones de guionado del español si están instalados (texlive-lang-spanish);
+% si no, no parte palabras, en lugar de partirlas con las reglas del inglés.
+\usepackage{babel}
+\babelprovide[import,main,hyphenrules=spanish nohyphenation]{spanish}
+
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{fancyvrb}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
+\usepackage{microtype}
+\DisableLigatures[-]{encoding=T1,family=tt*} % "--find-top" no se convierte en "–find-top"
+\usepackage[hyphens]{url}
+\usepackage[colorlinks,linkcolor=teal!70!black,urlcolor=teal!70!black]{hyperref}
+\usepackage{fancyhdr}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\emergencystretch}{3em}
+\tolerance=3000 % las líneas con nombres de código largos se espacian en vez de desbordar
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\headheight}{13pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small VHDLLearn --- Guía técnica}
+\fancyhead[R]{\small\nouppercase{\leftmark}}
+\fancyfoot[C]{\small\thepage}
+
+% Colores y estilos de código
+\definecolor{fondo}{HTML}{F6F8FA}
+\definecolor{clave}{HTML}{8250DF}
+\definecolor{comentario}{HTML}{6A737D}
+\definecolor{cadena}{HTML}{0A6E31}
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{fondo},
+  keywordstyle=\color{clave}\bfseries,
+  commentstyle=\color{comentario}\itshape,
+  stringstyle=\color{cadena},
+  frame=single, rulecolor=\color{black!15},
+  breaklines=true, columns=fullflexible, keepspaces=true,
+  showstringspaces=false, xleftmargin=4pt, xrightmargin=4pt,
+  aboveskip=6pt, belowskip=6pt,
+  % Guion ASCII (listings pondría un signo menos y los comandos copiados del PDF fallarían)
+  % y caracteres acentuados, que listings no admite directamente con pdfLaTeX
+  literate={-}{{\char45}}1 {á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+           {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
+           {ñ}{{\~n}}1 {Ñ}{{\~N}}1 {ö}{{\"o}}1 {ü}{{\"u}}1 {°}{{\textdegree}}1
+           {«}{{\guillemotleft}}1 {»}{{\guillemotright}}1 {¿}{{?`}}1 {¡}{{!`}}1
+           {→}{{$\rightarrow$}}1 {≠}{{$\neq$}}1,
+}
+\lstdefinelanguage{VHDLes}{
+  morekeywords={library,use,entity,is,port,in,out,inout,buffer,end,architecture,of,begin,
+    signal,constant,process,wait,for,when,else,with,select,and,or,not,xor,nand,nor,xnor,
+    report,assert,severity,if,then,elsif,others,downto,to,map,generic,all},
+  sensitive=false, morecomment=[l]{--}, morestring=[b]",
+}
+
+% Monoespaciado que puede partirse después de "_" (nombres de archivo y clase largos)
+\newcommand{\partible}[1]{\begingroup\def\_{\textunderscore\allowbreak}#1\endgroup}
+\newcommand{\archivo}[1]{\texttt{\partible{#1}}}
+\newcommand{\clase}[1]{\texttt{\textcolor{teal!60!black}{\partible{#1}}}}
+\newcommand{\metodo}[1]{\texttt{\partible{#1}}}
+\newcommand{\ruta}[1]{\nolinkurl{#1}}
+% Referencia archivo:línea
+\newcommand{\lin}[2]{\archivo{#1}\texttt{:#2}}
+\newcommand{\flecha}{$\rightarrow$}
+\newcommand{\tecla}[1]{\textsf{\fcolorbox{black!30}{black!3}{\small #1}}}
+
+\newtcolorbox{nota}[1][Nota]{colback=teal!4,colframe=teal!50!black,
+  fonttitle=\bfseries\small,title=#1,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt}
+\newtcolorbox{cuidado}[1][Cuidado]{colback=orange!5,colframe=orange!70!black,
+  fonttitle=\bfseries\small,title=#1,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt}
+
+% Ficha de una clase: rol, estado y comunicaciones
+\newenvironment{ficha}{\tabularx{\textwidth}{@{}>{\bfseries}p{2.6cm}X@{}}}{\endtabularx}
+
+\title{\textbf{VHDLLearn}\\[6pt]
+  \Large Guía técnica del código\\[4pt]
+  \normalsize Arquitectura, clases Java, integración con GHDL, hilos,
+  comunicación entre componentes, modificaciones y cambios manuales}
+\author{Estado del código en el commit \texttt{f157a2b}}
+\date{}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\begin{nota}[Cómo usar esta guía]
+La guía está pensada para leerse con el código abierto al lado. Las referencias del tipo
+\lin{MainWindow.java}{185} indican archivo y línea en el commit \texttt{f157a2b}. Si el
+código cambia, búscalas por el nombre del método.
+
+\begin{itemize}
+  \item Las secciones~\ref{sec:general} a~\ref{sec:repositorio} dan la visión de conjunto.
+  \item La sección~\ref{sec:flujos} sigue, paso a paso, lo que ocurre en el código con
+    cada acción del usuario. Es el mejor punto de partida para explorar el programa.
+  \item La sección~\ref{sec:clases} describe cada clase: su papel, su estado, sus métodos
+    y con quién se comunica.
+  \item La sección~\ref{sec:ghdl} documenta el intercambio con GHDL: comandos, carpetas,
+    formato de los mensajes y tiempos máximos.
+  \item El resto es referencia: configuración, modificaciones realizadas, recetas para
+    cambios frecuentes, pruebas y problemas conocidos.
+\end{itemize}
+Los fundamentos (VHDL, el paso del código a las compuertas, el dibujo por capas y cómo
+trabaja GHDL) se explican en el \emph{Informe técnico}; aquí solo se indica dónde está
+cada parte en el código.
+\end{nota}
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Visión general}
+\label{sec:general}
+
+VHDLLearn es un entorno para aprender VHDL. La ventana tiene tres zonas:
+
+\begin{itemize}
+  \item \textbf{Editor} (izquierda): código VHDL con resaltado de sintaxis, números de
+    línea, sangría automática, deshacer/rehacer y subrayados ondulados en los errores y
+    avisos que encuentra GHDL. Al pasar el ratón por un subrayado se ve el mensaje.
+  \item \textbf{Circuito lógico} (derecha): mientras se escribe, el programa analiza el
+    código con un analizador propio, construye la red de compuertas de la entidad y la
+    dibuja por capas, con zoom y desplazamiento. Es un dibujo aproximado del subconjunto
+    combinacional del lenguaje, no una síntesis.
+  \item \textbf{Consola GHDL} (abajo): salida del compilador y simulador GHDL, coloreada
+    por tipo de mensaje. Un clic en un mensaje con posición lleva el cursor a esa línea.
+    Tiene los botones \emph{Verificar}, \emph{Simular}, \emph{Ondas} y \emph{Limpiar}.
+\end{itemize}
+
+La verificación, la compilación y la simulación las hace \textbf{GHDL}, un programa
+externo que se ejecuta como proceso. El dibujo del circuito \emph{no} usa GHDL: los dos
+caminos son independientes y pueden dar mensajes distintos para el mismo error
+(sección~\ref{sec:problemas}).
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Capa & Tecnología & Paquete (\archivo{com.vhdllearn.*}) o archivo \\
+\midrule
+Interfaz & Java 25, Swing & \archivo{ui}, \archivo{editor} \\
+Analizador VHDL propio & Java (léxico + descenso recursivo) & \archivo{vhdl} \\
+Red de compuertas y dibujo & Java (método de Sugiyama) & \archivo{circuit} \\
+Compilación y simulación & GHDL 6.0.0 (proceso externo) & \archivo{ghdl} \\
+Visor de ondas & GTKWave 3.3 (proceso externo, opcional) & \lin{MainWindow.java}{412} \\
+Construcción & Maven 3.9 & \archivo{pom.xml} \\
+\bottomrule
+\end{tabular}
+\caption{Capas del programa. 19 clases Java, unas 5\,000 líneas.}
+\end{table}
+
+%======================================================================
+\section{Arquitectura}
+\label{sec:arquitectura}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  caja/.style={draw,rounded corners=2pt,fill=#1,align=center,font=\small,minimum height=8mm,inner sep=4pt},
+  caja/.default=white,
+  flecha/.style={-{Stealth[length=2.2mm]},thick,draw=black!65},
+  ext/.style={draw,dashed,rounded corners=2pt,fill=orange!8,align=center,font=\small,minimum height=8mm,inner sep=4pt},
+  etq/.style={font=\scriptsize,fill=white,inner sep=1pt}]
+  % interfaz
+  \node[caja=teal!8] (mw) at (0,0) {\clase{MainWindow}\\[-1pt]\scriptsize menús, temporizadores, hilos};
+  \node[caja=teal!8] (ed) at (0,-1.9) {\clase{VhdlEditorPanel}\\[-1pt]\scriptsize editor};
+  \node[caja=green!6] (co) at (0,-5.2) {\clase{GhdlConsolePanel}\\[-1pt]\scriptsize consola};
+  % camino del circuito (arriba a la derecha)
+  \node[caja=blue!6] (cp) at (4.6,0) {\clase{CircuitPanel}};
+  \node[caja] (pa) at (7.6,0) {\clase{VhdlParser}\\[-1pt]\scriptsize\clase{Design}};
+  \node[caja] (nb) at (10.9,0) {\clase{NetlistBuilder}\\[-1pt]\scriptsize\clase{Netlist}};
+  \node[caja] (cl) at (10.9,-1.6) {\clase{CircuitLayout}};
+  \node[caja=blue!6] (cv) at (7.6,-1.6) {\clase{CircuitView}};
+  % camino de GHDL (abajo a la derecha)
+  \node[caja=green!6] (gr) at (4.6,-3.6) {\clase{GhdlRunner}};
+  \node[ext] (gh) at (9.4,-3.6) {\texttt{ghdl -s} · \texttt{-a} · \texttt{--find-top}\\\texttt{--elab-run}};
+  \node[caja=green!6] (gd) at (4.6,-5.2) {\clase{GhdlDiagnostic}};
+  \node[ext] (gw) at (9.4,-5.2) {\texttt{gtkwave ondas.ghw}\\[-1pt]\scriptsize F6};
+  % flechas
+  \draw[flecha] (mw) -- (ed);
+  \draw[flecha] (ed.east) -- node[etq,above,sloped]{texto, 250 ms} (cp.south west);
+  \draw[flecha] (cp) -- (pa);
+  \draw[flecha] (pa) -- (nb);
+  \draw[flecha] (nb) -- (cl);
+  \draw[flecha] (cl) -- (cv);
+  \draw[flecha] (ed.east) -- node[etq,below,sloped]{texto: 700 ms, F7, F5} (gr.north west);
+  \draw[flecha] (gr) -- node[etq,above]{procesos} (gh);
+  \draw[flecha] (gr) -- node[etq,right]{salida} (gd);
+  \draw[flecha] (gd) -- node[etq,above]{registro} (co);
+  \draw[flecha] (co) -- node[etq,right]{clic \flecha{} línea} (ed);
+  \draw[flecha,dashed] (gd.south) -- ++(0,-0.5) -| node[etq,pos=0.25,below]{subrayados en el editor} ([xshift=-6mm]ed.west) -- (ed.west);
+  \draw[flecha,dashed] (gh) -- node[etq,right]{\texttt{ondas.ghw}} (gw);
+\end{tikzpicture}
+\caption{Componentes y flujo de datos. En azul, el camino del circuito (siempre activo,
+sin GHDL); en verde, el de GHDL; con borde discontinuo, los programas externos.}
+\label{fig:arquitectura}
+\end{figure}
+
+El texto del editor alimenta dos caminos independientes:
+
+\begin{enumerate}
+  \item \textbf{Circuito}: \clase{CircuitPanel} espera 250\,ms sin cambios y, en un hilo de
+    fondo, llama a \metodo{VhdlParser.parse} \flecha{} \metodo{NetlistBuilder.build}
+    \flecha{} \metodo{CircuitLayout.compute}; el resultado se entrega a \clase{CircuitView}
+    en el hilo de Swing.
+  \item \textbf{GHDL}: \clase{MainWindow} espera 700\,ms sin cambios y lanza
+    \metodo{GhdlRunner.check} (\texttt{ghdl -s}) en otro hilo; los diagnósticos vuelven al
+    editor como subrayados. F7 y F5 lanzan \metodo{analyze} y \metodo{simulate}, cuya
+    salida completa va además a la consola.
+\end{enumerate}
+
+\subsection{Hilos}
+\label{sec:hilos}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Hilo & Qué hace \\
+\midrule
+Hilo de eventos de Swing (EDT) & Toda la interfaz: edición, menús, temporizadores
+  (\clase{javax.swing.Timer}), pintado, aplicación de resultados. \\
+\texttt{dibujo-circuito} & Ejecutor de un hilo de \clase{CircuitPanel}: análisis, red y
+  colocación del circuito. \\
+\texttt{ghdl-compilacion} & Ejecutor de un hilo de \clase{MainWindow}: \emph{Verificar},
+  \emph{Simular} y la consulta de la versión de GHDL al arrancar. \\
+\texttt{ghdl-verificacion} & Ejecutor de un hilo de \clase{MainWindow}: verificación
+  automática mientras se escribe. \\
+\texttt{ghdl-salida} & Uno por proceso de GHDL: lee su salida (stdout y stderr juntos) para
+  que el proceso no se bloquee si llena la tubería. \\
+\bottomrule
+\end{tabularx}
+\caption{Hilos del programa. Todos los de fondo son \emph{daemon}: no impiden cerrar.}
+\end{table}
+
+Los resultados de fondo se descartan si llegan tarde. \clase{CircuitPanel} y la
+verificación automática usan un contador de generación (\clase{AtomicLong}): cada petición
+lo incrementa y el resultado solo se aplica si el contador no ha cambiado mientras tanto.
+Además, \metodo{runGhdl} incrementa el contador de la verificación automática para que una
+verificación en curso no sobrescriba los subrayados de una compilación completa.
+
+\subsection{Mapa de las clases Java}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}llrX@{}}
+\toprule
+Paquete & Clase & Líneas & Papel \\
+\midrule
+\archivo{vhdllearn} & \clase{App} & 18 & Punto de entrada: crea \clase{MainWindow} en el EDT. \\
+\archivo{ui} & \clase{MainWindow} & 532 & Ventana, menús, acciones de archivo y de GHDL. \\
+ & \clase{CircuitPanel} & 183 & Panel del circuito: análisis en segundo plano y mensajes. \\
+ & \clase{CircuitView} & 428 & Dibuja el circuito; zoom y desplazamiento. \\
+ & \clase{GhdlConsolePanel} & 166 & Consola de GHDL con mensajes que llevan a la línea. \\
+\archivo{editor} & \clase{VhdlEditorPanel} & 430 & Editor; subrayados de diagnósticos y salto a línea. \\
+ & \clase{VhdlSyntaxHighlighter} & 175 & Resaltado de sintaxis. \\
+ & \clase{LineNumberGutter} & 115 & Columna de números de línea. \\
+\archivo{vhdl} & \clase{VhdlLexer} & 141 & Análisis léxico. \\
+ & \clase{VhdlParser} & 731 & Análisis sintáctico tolerante a errores. \\
+ & \clase{Design} & 52 & Resultado: puertos, señales, asignaciones y mensajes. \\
+ & \clase{Expr} & 30 & Árbol de expresiones (\texttt{sealed interface}). \\
+\archivo{circuit} & \clase{NetlistBuilder} & 364 & \clase{Design} \flecha{} red de compuertas. \\
+ & \clase{Netlist}, \clase{Node}, \clase{Pin} & 110 & Modelo de la red. \\
+ & \clase{CircuitLayout} & 1223 & Colocación por capas y enrutado ortogonal. \\
+\archivo{ghdl} & \clase{GhdlRunner} & 295 & Ejecuta GHDL e interpreta el resultado. \\
+ & \clase{GhdlDiagnostic} & 61 & Un mensaje de GHDL con línea, columna y gravedad. \\
+\bottomrule
+\end{tabularx}
+\caption{Clases Java (todos los paquetes cuelgan de \archivo{com.vhdllearn}).}
+\end{table}
+
+%======================================================================
+\section{Estructura del repositorio}
+\label{sec:repositorio}
+
+\begin{Verbatim}[fontsize=\small,frame=single,rulecolor=\color{black!15}]
+VHDLLearn/
+├── pom.xml                      Maven: Java 25, clase principal com.vhdllearn.App
+├── .gitignore                   target/, auxiliares de LaTeX, *.cf de GHDL, NetBeans
+├── docs/
+│   ├── guia_tecnica.tex/.pdf    esta guía
+│   └── informe_tecnico.tex/.pdf informe: fundamentos, revisión, mejoras, rendimiento
+└── src/main/java/com/vhdllearn/
+    ├── App.java
+    ├── ui/        MainWindow, CircuitPanel, CircuitView, GhdlConsolePanel
+    ├── editor/    VhdlEditorPanel, VhdlSyntaxHighlighter, LineNumberGutter
+    ├── vhdl/      VhdlLexer, VhdlParser, Design, Expr
+    ├── circuit/   NetlistBuilder, Netlist, Node, Pin, CircuitLayout
+    └── ghdl/      GhdlRunner, GhdlDiagnostic
+\end{Verbatim}
+
+La carpeta superior, \ruta{~/VHDL_learn}, contiene además archivos de prueba que
+\emph{no} forman parte del repositorio: \archivo{hello.vhd}, \archivo{train1.vhd} y
+\archivo{work-obj93.cf} (la biblioteca que dejó GHDL al analizar \archivo{hello.vhd} a
+mano). No hay pruebas automáticas (\archivo{src/test} no existe).
+
+%======================================================================
+\section{Recorridos por el código}
+\label{sec:flujos}
+
+\subsection{Arranque de la aplicación}
+
+\begin{enumerate}
+  \item \lin{App.java}{11}: activa el suavizado de fuentes y crea \clase{MainWindow} en el
+    EDT con \metodo{SwingUtilities.invokeLater}.
+  \item Inicialización de campos de \clase{MainWindow}: se crean el editor (con la plantilla
+    de una compuerta AND), el panel del circuito, la consola y
+    \metodo{GhdlRunner.locate()} (\lin{GhdlRunner.java}{76}), que busca el ejecutable y crea
+    la carpeta temporal \ruta{/tmp/vhdllearn-ghdl-*}. Si no encuentra GHDL devuelve
+    \texttt{Optional.empty()} y el programa funciona sin él.
+  \item Constructor (\lin{MainWindow.java}{69}): monta un \clase{JSplitPane} horizontal
+    (editor | circuito) dentro de otro vertical (arriba | consola). Quita F6 del mapa de
+    teclas de ambos, porque Swing lo usa para cambiar de panel y taparía el atajo de
+    \emph{Ver ondas}. Crea los menús (\metodo{createMenuBar}, que incluye
+    \metodo{createGhdlMenu}, \lin{MainWindow.java}{185}).
+  \item Conecta el editor: \metodo{setOnStateChange} actualiza título y barra de estado;
+    \metodo{setOnTextChange} reinicia los dos temporizadores (circuito y verificación).
+  \item \metodo{setupGhdl} (\lin{MainWindow.java}{278}): conecta el clic de la consola con
+    \metodo{editor.goTo}, consulta \texttt{ghdl --version} en segundo plano y lanza la
+    primera verificación. Sin GHDL, escribe en la consola cómo instalarlo y se desactivan
+    el menú y los botones.
+  \item \metodo{windowOpened}: coloca los divisores (50\,\% y 75\,\%) y da el foco al editor.
+\end{enumerate}
+
+\subsection{Escribir en el editor}
+
+Cada inserción o borrado en el documento dispara, en este orden:
+\begin{enumerate}
+  \item \clase{VhdlSyntaxHighlighter}: programa un recoloreado completo con
+    \metodo{invokeLater} (se agrupan las ediciones de un mismo evento).
+  \item \clase{LineNumberGutter}: recalcula el ancho si cambia el número de cifras.
+  \item \metodo{markModified} (\lin{VhdlEditorPanel.java}{198}): marca el archivo como
+    modificado y llama a los dos \emph{callbacks}.
+  \item \metodo{CircuitPanel.scheduleRefresh}: reinicia su temporizador de 250\,ms.
+  \item Si la verificación automática está activa, reinicia \texttt{checkTimer} (700\,ms).
+\end{enumerate}
+Los cambios de estilo del resaltado no entran en el historial de deshacer: el
+\clase{UndoableEditListener} descarta los eventos de tipo \texttt{CHANGE}.
+
+\subsection{Del código al circuito}
+
+\metodo{CircuitPanel.refresh} (\lin{CircuitPanel.java}{107}) toma el texto, incrementa la
+generación y envía el trabajo al hilo \texttt{dibujo-circuito}:
+
+\begin{enumerate}
+  \item \metodo{VhdlParser.parse} (\lin{VhdlParser.java}{48}): \metodo{VhdlLexer.tokenize}
+    produce los tokens; \metodo{parseDesignFile} reconoce \texttt{entity} y
+    \texttt{architecture}. Solo se usa la \emph{primera} entidad del archivo y la primera
+    arquitectura que la implementa. Cada sentencia con error se anota en
+    \clase{Design}.\texttt{messages} y se salta con \metodo{resync}, sin detener el análisis.
+  \item \metodo{NetlistBuilder.build} (\lin{NetlistBuilder.java}{55}): crea un nodo de
+    entrada por puerto \texttt{in}, convierte cada asignación concurrente en compuertas
+    (\metodo{buildOp}, \lin{NetlistBuilder.java}{212}), crea un nodo de salida por puerto
+    \texttt{out} y resuelve al final las conexiones (\metodo{resolve}), lo que permite lazos
+    de realimentación.
+  \item \metodo{CircuitLayout.compute} (\lin{CircuitLayout.java}{168}): prueba hasta
+    12 combinaciones (6 semillas $\times$ capas lo antes o lo más tarde posible) durante
+    como máximo 150\,ms y se queda con la de menos cruces; a igualdad, la de cable más corto.
+  \item De vuelta en el EDT, \metodo{show} (\lin{CircuitPanel.java}{138}): si el código tiene
+    errores y no sale circuito, conserva el último circuito válido dibujado en semitransparente;
+    muestra hasta cuatro mensajes del analizador propio bajo el dibujo.
+\end{enumerate}
+
+\subsection{Verificación automática al escribir}
+
+\metodo{liveCheck} (\lin{MainWindow.java}{338}) se ejecuta cuando vence \texttt{checkTimer}.
+No hace nada si no hay GHDL, si la opción está desactivada o si hay una compilación en curso
+(\texttt{busy}). Copia el texto y las opciones, incrementa \texttt{checkGeneration} y en el
+hilo \texttt{ghdl-verificacion} llama a \metodo{GhdlRunner.check}, que ejecuta
+\texttt{ghdl -s} (sintaxis y semántica, sin generar nada). En el EDT, si la generación no ha
+cambiado, pasa los diagnósticos a \metodo{VhdlEditorPanel.setDiagnostics} y escribe el número
+de errores en la cabecera de la consola. La consola en sí no se toca, para no borrar la salida
+de la última simulación.
+
+\subsection{Verificar (F7) y Compilar y simular (F5)}
+
+Ambas acciones pasan por \metodo{runGhdl} (\lin{MainWindow.java}{299}):
+\begin{enumerate}
+  \item Si ya hay una en curso, no hace nada. Si no, marca \texttt{busy}, desactiva las acciones,
+    anula la verificación automática pendiente, limpia la consola y escribe el estado.
+  \item En el hilo \texttt{ghdl-compilacion} ejecuta la tarea:
+    \begin{itemize}
+      \item F7 \flecha{} \metodo{GhdlRunner.analyze} (\lin{GhdlRunner.java}{132}):
+        \texttt{ghdl -a}.
+      \item F5 \flecha{} \metodo{GhdlRunner.simulate} (\lin{GhdlRunner.java}{140}):
+        \texttt{ghdl -a}; si no se eligió entidad superior, \texttt{ghdl --find-top}; después
+        \texttt{ghdl --elab-run <top> --stop-time=<t> --wave=ondas.ghw}.
+    \end{itemize}
+  \item En el EDT: escribe el registro completo en la consola (\metodo{appendLog}), pone los
+    subrayados, guarda la ruta de las ondas, activa \emph{Ondas} si hay ondas y GTKWave, y
+    resume el resultado en la cabecera (\emph{correcto · entidad tb · 35 ms} o
+    \emph{2 errores}).
+\end{enumerate}
+
+Si \texttt{--find-top} no encuentra una única entidad superior (por ejemplo, dos entidades
+independientes sin testbench), la simulación se detiene y la consola lista las entidades del
+archivo (\metodo{entityNames}) para elegir una en \emph{GHDL \flecha{} Entidad superior...}.
+
+\subsection{Ver ondas (F6)}
+
+\metodo{openWaves} (\lin{MainWindow.java}{412}) busca \texttt{gtkwave} en el \texttt{PATH}
+(\metodo{gtkwave}, \lin{MainWindow.java}{398}) y lo lanza con el último \archivo{ondas.ghw}.
+No espera a que termine: \metodo{onExit} avisa en la consola si GTKWave se cierra con error,
+lo que ocurre cuando la simulación duró 0\,ns (un diseño sin testbench no tiene ondas que
+mostrar).
+
+\subsection{Mensajes: clic en la consola y tooltip en el editor}
+
+\begin{itemize}
+  \item \metodo{GhdlConsolePanel.diagnosticAt} (\lin{GhdlConsolePanel.java}{151}) toma la
+    línea de la consola bajo el ratón y la interpreta con \metodo{GhdlDiagnostic.parse}. Si
+    tiene posición, el cursor del ratón pasa a ser una mano y el clic llama a
+    \metodo{VhdlEditorPanel.goTo} (\lin{VhdlEditorPanel.java}{319}).
+  \item \metodo{setDiagnostics} (\lin{VhdlEditorPanel.java}{292}) convierte cada diagnóstico
+    de error o aviso en un subrayado: desde la columna indicada hasta el final de la palabra
+    (\metodo{tokenRange}). Las notas (\texttt{report}) no se subrayan. Los subrayados son
+    \clase{Highlighter} de Swing y guardan su posición con \clase{Position}, así que se mueven
+    con el texto si se edita antes de la siguiente verificación.
+  \item El editor redefine \metodo{getToolTipText} y muestra los mensajes de los subrayados
+    que contienen la posición del ratón (\metodo{diagnosticTooltip}).
+\end{itemize}
+
+\subsection{Abrir, guardar y cerrar}
+
+\metodo{openFile}, \metodo{save} y \metodo{saveAs} de \clase{MainWindow} usan un
+\clase{JFileChooser} con filtro \texttt{.vhd}/\texttt{.vhdl}; \emph{Guardar como} añade
+\texttt{.vhd} si falta y pide confirmación antes de reemplazar. \metodo{confirmDiscardChanges}
+(\lin{MainWindow.java}{505}) pregunta antes de perder cambios al crear, abrir o salir. Los
+archivos se leen y escriben en UTF-8, y los finales de línea \texttt{\textbackslash r\textbackslash n}
+se convierten a \texttt{\textbackslash n} al abrir. GHDL nunca ve el archivo guardado: siempre
+recibe una copia del texto del editor (sección~\ref{sec:ghdl}).
+
+%======================================================================
+\section{Clases Java}
+\label{sec:clases}
+
+\subsection{\clase{MainWindow}}
+\begin{ficha}
+Rol & Ventana principal: composición de paneles, menús \emph{Archivo}, \emph{Editar} y
+  \emph{GHDL}, acciones de archivo y coordinación de GHDL. \\
+Estado & \texttt{ghdl} (\texttt{Optional<GhdlRunner>}), \texttt{ghdlOptions} (registro
+  inmutable que se reemplaza al cambiar una opción), \texttt{liveCheck}, \texttt{busy},
+  \texttt{lastWave}, \texttt{checkGeneration}, dos ejecutores y \texttt{checkTimer}. \\
+Comunica con & \clase{VhdlEditorPanel} (texto, diagnósticos, \metodo{goTo}),
+  \clase{CircuitPanel}, \clase{GhdlConsolePanel}, \clase{GhdlRunner}, GTKWave. \\
+\end{ficha}
+
+Métodos principales: \metodo{createGhdlMenu} (menú, atajos y botones de la consola),
+\metodo{setupGhdl}, \metodo{runGhdl}, \metodo{liveCheck}, \metodo{askStopTime} (valida el
+tiempo con una expresión regular: número y unidad \texttt{fs}\ldots\texttt{hr}),
+\metodo{askTopEntity}, \metodo{openWaves}, \metodo{updateTitleAndStatus}.
+
+\subsection{\clase{CircuitPanel}}
+\begin{ficha}
+Rol & Cabecera (nombre de la entidad, número de compuertas y de cruces, zoom), vista del
+  circuito y hasta cuatro mensajes del analizador propio. \\
+Estado & \texttt{source} (proveedor del texto), \texttt{lastGood} (último dibujo válido),
+  \texttt{generation}, temporizador de 250\,ms y ejecutor \texttt{dibujo-circuito}. \\
+Comunica con & \clase{VhdlParser}, \clase{NetlistBuilder}, \clase{CircuitLayout},
+  \clase{CircuitView}. \\
+\end{ficha}
+
+\subsection{\clase{CircuitView}}
+\begin{ficha}
+Rol & Pinta un \clase{CircuitLayout}: rejilla, cables (los buses con trazo grueso), puertos
+  (entradas en verde, salidas en azul), compuertas con su forma ANSI, multiplexores
+  trapezoidales, bloques con etiqueta, constantes y nombres de señales internas. \\
+Estado & \texttt{layout}, \texttt{stale} (dibuja al 35\,\% de opacidad), \texttt{scale},
+  desplazamiento y \texttt{autoFit}. \\
+Interacción & Rueda: zoom alrededor del ratón; arrastrar: mover; doble clic o \emph{Ajustar}:
+  encajar en la ventana. Al redimensionar se reajusta mientras el usuario no haya movido el
+  dibujo. \\
+\end{ficha}
+
+\subsection{\clase{GhdlConsolePanel}}
+\begin{ficha}
+Rol & Consola de GHDL: cabecera con estado y botones, y un \clase{JTextPane} de solo lectura. \\
+Métodos & \metodo{appendLog} colorea cada línea: comandos (\texttt{\$ ghdl ...}) en negrita,
+  errores en rojo, avisos en ámbar, \texttt{report}/notas en azul; \metodo{info} escribe en
+  gris; \metodo{setStatus}; \metodo{addAction} añade botones a la cabecera. \\
+Comunica con & \clase{MainWindow} mediante \metodo{setOnDiagnosticClicked}. \\
+\end{ficha}
+
+\subsection{\clase{VhdlEditorPanel}}
+\begin{ficha}
+Rol & Editor de texto con plantilla inicial, Tab = 4 espacios, Intro conserva la sangría,
+  deshacer/rehacer, lectura y escritura de archivos y diagnósticos de GHDL. \\
+Estado & \texttt{file}, \texttt{modified}, \texttt{undoManager}, \texttt{marks} (subrayados
+  activos con su diagnóstico). \\
+Diagnósticos & \metodo{setDiagnostics}, \metodo{goTo}, \metodo{tokenRange},
+  \metodo{offsetOf} (convierte la columna de GHDL, que cuenta el tabulador hasta el
+  siguiente múltiplo de 8, en un desplazamiento del documento), \metodo{diagnosticTooltip}
+  y la clase interna \clase{SquigglePainter} (subrayado en zigzag dibujado en la capa de
+  resaltado). \\
+\end{ficha}
+
+\subsection{\clase{VhdlSyntaxHighlighter} y \clase{LineNumberGutter}}
+
+El resaltador recorre todo el documento en cada edición y aplica estilos a palabras
+reservadas, tipos y funciones de las bibliotecas estándar, comentarios (\texttt{--} y
+\texttt{/* */} de VHDL-2008), cadenas, caracteres y números. Distingue el apóstrofo de un
+atributo (\texttt{clk'event}) del de un carácter (\texttt{'1'}). La columna de números
+resalta la línea del cursor y se coloca como cabecera de filas del \clase{JScrollPane}.
+
+\subsection{\clase{VhdlLexer}}
+\begin{ficha}
+Rol & Convierte el texto en tokens \texttt{IDENT}, \texttt{NUMBER}, \texttt{CHAR},
+  \texttt{STRING}, \texttt{SYMBOL} y \texttt{EOF}, con su número de línea. Elimina comentarios. \\
+Detalles & Las palabras reservadas salen como \texttt{IDENT} y se reconocen con
+  \metodo{Token.is}, sin distinguir mayúsculas. Reconoce literales de bits (\texttt{x"FF"}),
+  identificadores extendidos (\texttt{\textbackslash nombre\textbackslash}) y los símbolos dobles
+  \texttt{<= => /= := >= ** <> ?=}. \\
+\end{ficha}
+
+\subsection{\clase{VhdlParser}, \clase{Design} y \clase{Expr}}
+\begin{ficha}
+Rol & Análisis por descenso recursivo del subconjunto que se dibuja: puertos de la entidad,
+  señales y constantes de la arquitectura, y asignaciones concurrentes simples,
+  condicionales (\texttt{when/else}) y seleccionadas (\texttt{with/select}). \\
+Tolerancia & Un error lanza \clase{ParseError}, que se anota en el \clase{Design} y se
+  recupera con \metodo{resync}. Los \texttt{process}, \texttt{block}, \texttt{generate} e
+  instancias se saltan con un aviso. \\
+Resultado & \clase{Design}: \texttt{entityName}, \texttt{ports}, \texttt{signals},
+  \texttt{constants}, \texttt{assignments} y \texttt{messages}. \clase{Expr} es una
+  \texttt{sealed interface} con \clase{Ref}, \clase{Lit}, \clase{Op}, \clase{Cond} y
+  \clase{Select}. \\
+\end{ficha}
+
+La precedencia sigue la de VHDL: lógicos \flecha{} relacionales \flecha{} desplazamientos
+\flecha{} suma/concatenación \flecha{} producto \flecha{} \texttt{not}/\texttt{abs}/\texttt{**}.
+Para distinguir \texttt{a(0)} (índice) de \texttt{f(x)} (función), el analizador guarda los
+nombres declarados en \texttt{known}.
+
+\subsection{\clase{NetlistBuilder}, \clase{Netlist}, \clase{Node} y \clase{Pin}}
+\begin{ficha}
+Rol & Traduce el \clase{Design} a una red de nodos \texttt{INPUT}, \texttt{OUTPUT},
+  \texttt{AND}, \texttt{OR}, \texttt{NAND}, \texttt{NOR}, \texttt{XOR}, \texttt{XNOR},
+  \texttt{NOT}, \texttt{MUX} y \texttt{BLOCK}. \\
+Reglas & \texttt{not (a and b)} \flecha{} NAND; \texttt{(a and b) and c} \flecha{} una AND de
+  tres entradas; \texttt{s = '1'} \flecha{} \texttt{s}; \texttt{s = '0'} \flecha{}
+  \texttt{not s}; \texttt{when/else} \flecha{} cadena de MUX de 2 entradas;
+  \texttt{with/select} \flecha{} un MUX con una entrada por opción; cualquier otro operador o
+  función \flecha{} bloque etiquetado. Las compuertas idénticas se comparten
+  (\metodo{gate}, \lin{NetlistBuilder.java}{280}). \\
+Avisos & Salida sin asignar, señal leída y nunca asignada (se dibuja como entrada implícita),
+  varias asignaciones al mismo destino (se dibuja la primera), asignación a una entrada
+  (error) y asignaciones circulares entre señales. \\
+\end{ficha}
+
+\subsection{\clase{CircuitLayout}}
+\begin{ficha}
+Rol & Coloca y enruta la red con el método de Sugiyama. \\
+Pasos & \metodo{assignLayers} (capas; rompe los lazos invirtiendo aristas),
+  \metodo{buildDummiesAndGaps} (nodos ficticios para cables largos y canales entre capas),
+  \metodo{orderLayers} (barridos de baricentros y transposición de vecinos),
+  \metodo{assignPins} (permuta las entradas de compuertas conmutativas),
+  \metodo{computeSizes}, \metodo{assignY} (coordenadas verticales con regresión isotónica,
+  \metodo{isotonic}), \metodo{snapStraight}, \metodo{routeAndPlaceX} (carriles verticales
+  ordenados con \metodo{orderTracks}) y \metodo{countCrossings}. \\
+Resultado & \texttt{boxes} (rectángulo de cada nodo), \texttt{segments}, etiquetas,
+  \texttt{crossings} y dimensiones. \\
+\end{ficha}
+
+\subsection{\clase{GhdlRunner}}
+\begin{ficha}
+Rol & Único punto de contacto con GHDL. Escribe el código en una carpeta temporal, ejecuta
+  los comandos y devuelve un \clase{Result}. \\
+Estado & \texttt{executable} y \texttt{baseDir} (\ruta{/tmp/vhdllearn-ghdl-*}, que un
+  \emph{shutdown hook} borra al salir). \\
+Tipos & \clase{Options}(\texttt{std}, \texttt{synopsys}, \texttt{stopTime},
+  \texttt{topEntity}); \clase{Result}(\texttt{success}, \texttt{log}, \texttt{diagnostics},
+  \texttt{topEntity}, \texttt{waveFile}). \\
+Métodos & \metodo{locate}, \metodo{findExecutable}, \metodo{version}, \metodo{check},
+  \metodo{analyze}, \metodo{simulate}, \metodo{entityNames}, \metodo{prepare} (carpeta limpia),
+  \metodo{exec} (proceso con tiempo máximo), \metodo{readCapped} (lee como mucho 200\,000
+  caracteres). \\
+\end{ficha}
+
+\subsection{\clase{GhdlDiagnostic}}
+\begin{ficha}
+Rol & Registro \texttt{(line, column, severity, time, message)}. \\
+Métodos & \metodo{parse} (\lin{GhdlDiagnostic.java}{41}) reconoce las dos formas de mensaje
+  de GHDL (sección~\ref{sec:formato}) y solo acepta las que se refieren a
+  \archivo{diseno.vhd}. \texttt{Severity.of} normaliza: \texttt{error}, \texttt{failure} y
+  \texttt{fatal} \flecha{} \texttt{ERROR}; \texttt{warning} \flecha{} \texttt{WARNING}; el
+  resto \flecha{} \texttt{NOTE}. \\
+\end{ficha}
+
+%======================================================================
+\section{Intercambio con GHDL}
+\label{sec:ghdl}
+
+\subsection{Búsqueda del ejecutable}
+
+\metodo{findExecutable} prueba, en orden: la propiedad de Java \texttt{-Dghdl.path=...}, la
+variable de entorno \texttt{GHDL} y cada carpeta del \texttt{PATH} (en Windows también
+\texttt{ghdl.exe}). GTKWave solo se busca en el \texttt{PATH}.
+
+\subsection{Carpetas y archivos}
+
+\begin{Verbatim}[fontsize=\small,frame=single,rulecolor=\color{black!15}]
+/tmp/vhdllearn-ghdl-<número>/      una por sesión; se borra al cerrar
+├── check/                         verificación automática (ghdl -s)
+│   └── diseno.vhd
+└── build/                         Verificar y Simular
+    ├── diseno.vhd                 copia del texto del editor
+    ├── work-obj08.cf              biblioteca work que crea ghdl -a
+    └── ondas.ghw                  ondas de la última simulación
+\end{Verbatim}
+
+\metodo{prepare} borra la subcarpeta y la vuelve a crear antes de cada operación, para que no
+queden unidades de compilaciones anteriores (una entidad borrada del editor seguiría en
+\archivo{work-obj08.cf} y confundiría a \texttt{--find-top}). Las dos subcarpetas permiten que
+una verificación automática y una simulación no se pisen.
+
+\subsection{Comandos}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Acción & Comando (en la subcarpeta correspondiente) \\
+\midrule
+Verificación automática & \texttt{ghdl -s --std=08 --workdir=check -fsynopsys diseno.vhd} \\
+Verificar (F7) & \texttt{ghdl -a --std=08 --workdir=build -fsynopsys diseno.vhd} \\
+Simular (F5) & lo anterior y \texttt{ghdl --find-top ...} (si no se fijó la entidad) y
+  \texttt{ghdl --elab-run ... <top> --stop-time=1us --wave=build/ondas.ghw} \\
+Versión & \texttt{ghdl --version} (primera línea) \\
+Ondas (F6) & \texttt{gtkwave build/ondas.ghw} \\
+\bottomrule
+\end{tabularx}
+\caption{Comandos con las opciones por defecto: VHDL-2008, paquetes de Synopsys permitidos y
+1\,µs de simulación. La consola muestra cada comando exacto antes de su salida.}
+\end{table}
+
+Un paso se considera correcto si el código de salida es 0 y no se agotó el tiempo. Tiempos
+máximos: 20\,s para \texttt{-s}, \texttt{-a} y \texttt{--find-top}, 60\,s para
+\texttt{--elab-run}. Al agotarse, se matan el proceso y sus descendientes y se añade a la
+consola una explicación (falta un \texttt{wait} o un tiempo de parada). La entrada estándar del
+proceso se cierra enseguida, de modo que un \texttt{read} de la consola en el diseño no se
+queda esperando.
+
+\subsection{Formato de los mensajes}
+\label{sec:formato}
+
+GHDL escribe dos tipos de línea con posición:
+
+\begin{lstlisting}
+diseno.vhd:14:17:error: ';' expected at end of signal assignment
+diseno.vhd:33:9:@30ns:(report note): y = '1'
+diseno.vhd:2:44:@0ms:(assertion failure): boom
+\end{lstlisting}
+
+La expresión regular de \clase{GhdlDiagnostic} captura archivo, línea, columna, instante
+opcional (\texttt{@30ns}), gravedad (\texttt{error}/\texttt{warning}/\texttt{note} o la que va
+entre paréntesis tras \texttt{report} o \texttt{assertion}) y mensaje. Las líneas sin posición
+(\texttt{ghdl:error: simulation failed}, el código fuente repetido y el acento circunflejo que
+lo señala) se muestran en la consola pero no generan diagnósticos.
+
+\begin{cuidado}[La columna de GHDL cuenta los tabuladores de 8 en 8]
+Con un tabulador al principio de la línea, el primer carácter visible está en la columna 9
+para GHDL. \metodo{offsetOf} hace la conversión inversa. El editor inserta espacios al pulsar
+Tab, pero los archivos abiertos pueden traer tabuladores.
+\end{cuidado}
+
+%======================================================================
+\section{Configuración y ejecución}
+\label{sec:config}
+
+\subsection{Requisitos}
+
+Java 25 (JDK para compilar), Maven 3.9, GHDL (probado con 6.0.0, motor \emph{mcode}) y,
+opcionalmente, GTKWave. En Debian/Kali: \texttt{sudo apt install ghdl gtkwave maven}. Sin
+GHDL, el editor y el dibujo del circuito funcionan igual.
+
+\subsection{Compilar y ejecutar}
+
+\begin{lstlisting}[language=bash]
+cd ~/VHDL_learn/VHDLLearn
+mvn package                                   # compila y crea target/VHDLLearn-1.0-SNAPSHOT.jar
+mvn exec:java                                 # ejecuta desde Maven
+java -jar target/VHDLLearn-1.0-SNAPSHOT.jar   # o ejecuta el JAR
+java -Dghdl.path=/opt/ghdl/bin/ghdl -jar target/VHDLLearn-1.0-SNAPSHOT.jar
+\end{lstlisting}
+
+El JAR no lleva dependencias (solo usa la biblioteca estándar de Java). NetBeans abre el
+proyecto directamente como proyecto Maven.
+
+\subsection{Opciones del menú GHDL}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lXl@{}}
+\toprule
+Opción & Efecto & Por defecto \\
+\midrule
+Verificación automática al escribir & Activa \metodo{liveCheck}; al desactivarla borra los subrayados & sí \\
+Estándar VHDL & \texttt{--std=93c}, \texttt{02} u \texttt{08} & VHDL-2008 \\
+Paquetes de Synopsys & \texttt{-fsynopsys} (\texttt{std\_logic\_unsigned}, \texttt{std\_logic\_arith}) & sí \\
+Tiempo de simulación & \texttt{--stop-time}; vacío = hasta que no haya eventos & \texttt{1us} \\
+Entidad superior & Automática (\texttt{--find-top}) o una de las entidades del archivo & automática \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Las opciones no se guardan entre sesiones.
+
+\subsection{Atajos de teclado}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}ll@{\qquad}ll@{}}
+\toprule
+Tecla & Acción & Tecla & Acción \\
+\midrule
+\tecla{F7} & Verificar & \tecla{Ctrl+N} & Nuevo \\
+\tecla{F5} & Compilar y simular & \tecla{Ctrl+O} & Abrir \\
+\tecla{F6} & Ver ondas en GTKWave & \tecla{Ctrl+S} / \tecla{Ctrl+Mayús+S} & Guardar / Guardar como \\
+\tecla{Ctrl+Z} / \tecla{Ctrl+Y} & Deshacer / Rehacer & \tecla{Ctrl+Q} & Salir \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%======================================================================
+\section{Modificaciones realizadas}
+\label{sec:modificaciones}
+
+\subsection{Antes del control de versiones}
+
+El proyecto no tenía control de versiones. El commit \texttt{50b4567} (\emph{Estado inicial})
+guarda el código tal como estaba antes de la revisión: editor y dibujo del circuito, sin GHDL.
+
+\subsection{Durante la revisión}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Commit & Cambio \\
+\midrule
+\texttt{50b4567} & Estado inicial de VHDLLearn. \\
+\texttt{a195810} & Integración con GHDL. Nuevas \clase{GhdlRunner}, \clase{GhdlDiagnostic} y
+  \clase{GhdlConsolePanel}. En \clase{MainWindow}: menú GHDL, consola, verificación
+  automática, F5/F6/F7, opciones, GTKWave con aviso si se cierra al instante y F6 liberado de
+  los \clase{JSplitPane}. En \clase{VhdlEditorPanel}: subrayados, tooltip y \metodo{goTo}. \\
+\texttt{f157a2b} & \archivo{pom.xml}: \texttt{Main-Class} en el manifiesto para que
+  \texttt{java -jar} funcione. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%======================================================================
+\section{Recetas para cambios manuales}
+\label{sec:recetas}
+
+\subsection{Añadir una opción de GHDL}
+\begin{enumerate}
+  \item Añade el campo al registro \clase{GhdlRunner.Options} y su valor en
+    \metodo{defaults()}.
+  \item Tradúcelo a argumentos en \metodo{Options.flags} (se usan en \texttt{-s}, \texttt{-a},
+    \texttt{--find-top} y \texttt{--elab-run}) o, si solo afecta a la simulación, en
+    \metodo{simulate}, después de \texttt{args.add(top)}: las opciones de ejecución van
+    detrás del nombre de la entidad.
+  \item En \metodo{createGhdlMenu}, añade el elemento de menú. Como \clase{Options} es
+    inmutable, crea uno nuevo copiando los demás campos (hay ejemplos para \texttt{std} y
+    \texttt{synopsys}) y llama a \metodo{liveCheck} si cambia el análisis.
+\end{enumerate}
+
+\subsection{Añadir un estándar VHDL}
+Añade una fila \texttt{\{"87", "VHDL-87"\}} al arreglo de \metodo{createGhdlMenu}. El primer
+valor se pasa tal cual a \texttt{--std=}.
+
+\subsection{Cambiar los retardos o los tiempos máximos}
+\begin{itemize}
+  \item Redibujo del circuito: \texttt{DELAY\_MS} en \clase{CircuitPanel} (250\,ms).
+  \item Verificación automática: \texttt{new Timer(700, ...)} en \clase{MainWindow}.
+  \item Tiempos máximos de GHDL: \texttt{ANALYZE\_TIMEOUT\_S} y \texttt{RUN\_TIMEOUT\_S} en
+    \clase{GhdlRunner}; tamaño máximo de la salida: \texttt{MAX\_OUTPUT\_CHARS}.
+  \item Tiempo de búsqueda del mejor dibujo: \texttt{BUDGET\_NANOS} y \texttt{SEEDS} en
+    \clase{CircuitLayout}.
+\end{itemize}
+
+\subsection{Usar otro visor de ondas o formato}
+GHDL también escribe VCD (\texttt{--vcd=ondas.vcd}) y FST (\texttt{--fst=ondas.fst}). Cambia el
+argumento \texttt{--wave=} en \metodo{simulate} y el nombre del archivo, y en
+\metodo{gtkwave}/\metodo{openWaves} el ejecutable (por ejemplo \texttt{surfer}).
+
+\subsection{Dibujar una sentencia nueva}
+Ejemplo: dibujar los \texttt{process} combinacionales.
+\begin{enumerate}
+  \item En \metodo{parseConcurrentStatement} (\lin{VhdlParser.java}{401}), sustituye
+    \metodo{skipBlock("process")} por un análisis que produzca \clase{Expr} equivalentes
+    (un \texttt{if/elsif/else} es un \clase{Expr.Cond}; un \texttt{case}, un
+    \clase{Expr.Select}).
+  \item Añade las asignaciones con \metodo{addAssignment}. \clase{NetlistBuilder} y
+    \clase{CircuitLayout} no necesitan cambios.
+\end{enumerate}
+
+\subsection{Añadir un tipo de compuerta}
+Añade el valor a \clase{Node.Kind} (y a \metodo{commutative}/\metodo{inverted} si procede),
+créalo en \metodo{buildOp} y dale forma en \metodo{CircuitView.drawGate}
+(\lin{CircuitView.java}{279}). Si su tamaño depende de una etiqueta, revisa
+\metodo{CircuitLayout.computeSizes}.
+
+\subsection{Depurar un fallo de GHDL}
+\begin{enumerate}
+  \item La consola muestra cada comando exacto. Mientras la aplicación está abierta, la
+    carpeta \ruta{/tmp/vhdllearn-ghdl-*/build} conserva \archivo{diseno.vhd} y la biblioteca.
+  \item Repite el comando a mano en esa carpeta para ver la salida sin filtrar.
+  \item Si un mensaje no se convierte en subrayado, prueba la línea con
+    \metodo{GhdlDiagnostic.parse}: probablemente tiene un formato que la expresión regular no
+    contempla.
+\end{enumerate}
+
+%======================================================================
+\section{Pruebas y verificación}
+\label{sec:pruebas}
+
+No hay pruebas automáticas. Las comprobaciones de la revisión fueron:
+
+\begin{itemize}
+  \item \textbf{Sin interfaz}: un programa de prueba llamó a \clase{GhdlRunner} con un diseño
+    correcto más testbench, con un error de sintaxis precedido de un tabulador, con un
+    \texttt{assert ... severity failure}, con dos entidades sin testbench, con un reloj que
+    no se detiene y con \metodo{entityNames} sobre comentarios y mayúsculas.
+  \item \textbf{Con interfaz}: la aplicación se manejó con \texttt{xdotool} (ventana real en
+    XFCE) y se comprobó cada acción con capturas: verificación automática, F7, F5, F6, clic en
+    un mensaje y tooltip.
+  \item \textbf{Construcción}: \texttt{mvn clean package}, \texttt{mvn exec:java} y
+    \texttt{java -jar}.
+\end{itemize}
+
+\begin{cuidado}[Simular el teclado con xdotool]
+Con la distribución de teclado española, \texttt{xdotool type} no escribe el apóstrofo (es
+una tecla muerta) y \texttt{xdotool key F7} puede llegar a Java como otra tecla. Para pruebas
+automáticas usa \texttt{xdotool keydown/keyup} con el código de tecla (F5 = 71, F6 = 72,
+F7 = 73) y pega el código desde el portapapeles con \texttt{xclip}.
+\end{cuidado}
+
+Un buen primer conjunto de pruebas JUnit: \metodo{GhdlDiagnostic.parse} con las líneas de la
+sección~\ref{sec:formato}; \metodo{GhdlRunner.entityNames}; \metodo{VhdlParser.parse} y
+\metodo{NetlistBuilder.build} sobre diseños pequeños (número de compuertas, avisos); y
+\metodo{GhdlRunner.simulate} con un testbench, saltándola si GHDL no está instalado.
+
+%======================================================================
+\section{Problemas conocidos y pendientes}
+\label{sec:problemas}
+
+\begin{itemize}
+  \item \textbf{Dos analizadores}. El dibujo usa el analizador propio y los subrayados usan
+    GHDL. Para el mismo error pueden indicar líneas distintas: sin el \texttt{;} al final de
+    la línea 14, GHDL señala la 14 y el analizador propio la 15 (donde encuentra el
+    \texttt{end}). El analizador propio tampoco detecta errores de tipos.
+  \item \textbf{Subconjunto dibujado}. No se dibujan \texttt{process}, \texttt{generate},
+    \texttt{block} ni instancias de componentes; las asignaciones a bits sueltos
+    (\texttt{s(0) <= ...}) se dibujan como si fueran a todo el vector y solo se dibuja la
+    primera. El circuito es siempre el de la \emph{primera} entidad del archivo: si el
+    testbench va primero, se muestra el testbench (sin puertos).
+  \item \textbf{Un solo archivo}. GHDL solo recibe el texto del editor; no hay proyectos de
+    varios archivos ni bibliotecas propias.
+  \item \textbf{Opciones no persistentes}. Estándar, tiempo de simulación y entidad superior
+    vuelven a sus valores por defecto al reiniciar.
+  \item \textbf{Ondas de 0\,ns}. Un diseño sin testbench produce ondas vacías y GTKWave se
+    cierra; la consola lo explica, pero el botón \emph{Ondas} sigue activo.
+  \item \textbf{Carpeta temporal}. Si el proceso termina de forma abrupta (\texttt{kill -9}),
+    la carpeta \ruta{/tmp/vhdllearn-ghdl-*} no se borra.
+  \item \textbf{Resaltado completo}. El resaltador recolorea el documento entero en cada
+    edición; con archivos de miles de líneas puede notarse.
+  \item \textbf{Sin pruebas automáticas} (sección~\ref{sec:pruebas}).
+\end{itemize}
+
+\end{document}

@@ -1,0 +1,601 @@
+% Informe técnico de VHDLLearn
+% Compilar con pdfLaTeX:
+%   pdflatex informe_tecnico.tex   (dos veces, para el índice y las referencias)
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+% Español a partir del archivo de idioma de babel (no requiere babel-spanish).
+% Usa los patrones de guionado del español si están instalados (texlive-lang-spanish);
+% si no, no parte palabras, en lugar de partirlas con las reglas del inglés.
+\usepackage{babel}
+\babelprovide[import,main,hyphenrules=spanish nohyphenation]{spanish}
+
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{microtype}
+\DisableLigatures[-]{encoding=T1,family=tt*} % "--stop-time" no se convierte en "–stop-time"
+\usepackage[hyphens]{url}
+\usepackage[colorlinks,linkcolor=teal!70!black,urlcolor=teal!70!black,citecolor=teal!70!black]{hyperref}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\emergencystretch}{3em}
+\tolerance=2000
+
+\definecolor{fondo}{HTML}{F6F8FA}
+\definecolor{clave}{HTML}{8250DF}
+\definecolor{comentario}{HTML}{6A737D}
+\definecolor{cadena}{HTML}{0A6E31}
+\lstdefinelanguage{VHDLes}{
+  morekeywords={library,use,entity,is,port,in,out,end,architecture,of,begin,signal,process,
+    wait,for,when,else,with,select,and,or,not,xor,report,others},
+  sensitive=false, morecomment=[l]{--}, morestring=[b]",
+}
+\lstset{
+  basicstyle=\ttfamily\small, backgroundcolor=\color{fondo},
+  keywordstyle=\color{clave}\bfseries, commentstyle=\color{comentario}\itshape,
+  stringstyle=\color{cadena}, frame=single, rulecolor=\color{black!15},
+  breaklines=true, columns=fullflexible, keepspaces=true, showstringspaces=false,
+  literate={-}{{\char45}}1 {á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+           {ñ}{{\~n}}1 {→}{{$\rightarrow$}}1,
+}
+
+% Nombres de archivo en monoespaciado que pueden partirse en / _ . -
+\newcommand{\archivo}[1]{\texttt{\hyphenchar\font=`\-\relax #1}}
+\newcommand{\commit}[1]{\texttt{\textcolor{teal}{#1}}}
+\newcommand{\clase}[1]{\texttt{#1}}
+
+\title{\textbf{VHDLLearn}\\[4pt]
+  \large Informe técnico: fundamentos, estado del código, integración con GHDL,
+  verificación y rendimiento}
+\author{Proyecto VHDLLearn}
+\date{5 de noviembre de 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent VHDLLearn es un entorno para aprender VHDL escrito en Java Swing: un editor con
+resaltado de sintaxis y un panel que dibuja, mientras se escribe, el circuito lógico que
+describe el código. Este informe explica los fundamentos en los que se basa el programa
+(qué es una descripción VHDL, cómo se traduce una asignación concurrente a compuertas, cómo
+se dibuja un circuito por capas y cómo compila y simula GHDL), describe el estado del código
+antes de la revisión y los problemas encontrados, y detalla la mejora principal: la
+integración con el compilador y simulador GHDL, que el programa no usaba. Recoge además la
+verificación de cada función, mide el rendimiento (tiempos de cada acción, memoria y
+arranque) y termina con las limitaciones actuales y recomendaciones. El proyecto no tenía
+control de versiones; ahora está en un repositorio Git cuyo primer commit guarda el estado
+previo a la revisión.
+\end{abstract}
+
+\tableofcontents
+
+%======================================================================
+\section{Descripción del sistema}
+
+El programa tiene una sola ventana con tres zonas (figura~\ref{fig:captura}):
+
+\begin{description}
+  \item[Editor.] Código VHDL con números de línea, resaltado de sintaxis, sangría
+    automática y deshacer/rehacer. Los errores y avisos de GHDL aparecen subrayados en
+    zigzag y su mensaje se ve al pasar el ratón.
+  \item[Circuito lógico.] Un analizador propio, escrito en Java, extrae del código la
+    entidad, sus puertos y las asignaciones concurrentes, las convierte en una red de
+    compuertas y la dibuja. Se actualiza unos 250\,ms después de dejar de escribir.
+  \item[Consola GHDL.] Salida del compilador y simulador GHDL. Los botones
+    \emph{Verificar} (F7), \emph{Simular} (F5) y \emph{Ondas} (F6) analizan el código,
+    lo simulan y abren las formas de onda en GTKWave.
+\end{description}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/simulacion.png}
+\caption{VHDLLearn tras simular una compuerta AND con su testbench: a la izquierda el
+código, a la derecha el circuito de la entidad \texttt{compuerta\_and} y abajo la salida de
+GHDL, con el \texttt{report} del testbench a los 30\,ns.}
+\label{fig:captura}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}ll@{}}
+\toprule
+Componente & Versión en el equipo de desarrollo \\
+\midrule
+Java (JDK) & OpenJDK 25.0.5 \\
+Maven & 3.9.12 \\
+GHDL & 6.0.0, motor de código \emph{mcode} (compilación a memoria) \\
+GTKWave & 3.3.127 \\
+Sistema & Kali GNU/Linux Rolling, escritorio XFCE \\
+Procesador & Intel Core i5-1235U (12 hilos), 8\,GB de RAM \\
+\bottomrule
+\end{tabular}
+\caption{Tecnologías y equipo de desarrollo. El programa solo usa la biblioteca estándar de
+Java; GHDL y GTKWave son programas externos.}
+\label{tab:equipo}
+\end{table}
+
+%======================================================================
+\section{Fundamentos}
+\label{sec:fundamentos}
+
+\subsection{VHDL en pocas palabras}
+
+VHDL es un lenguaje de \emph{descripción} de hardware. Un diseño se divide en dos partes:
+
+\begin{itemize}
+  \item La \textbf{entidad} (\texttt{entity}) declara la interfaz: los puertos, cada uno con
+    una dirección (\texttt{in}, \texttt{out}, \texttt{inout}, \texttt{buffer}) y un tipo.
+  \item La \textbf{arquitectura} (\texttt{architecture}) describe el comportamiento o la
+    estructura. Entre \texttt{begin} y \texttt{end} hay sentencias \emph{concurrentes}: todas
+    están activas a la vez, como los componentes de un circuito, y su orden en el texto no
+    importa.
+\end{itemize}
+
+\begin{lstlisting}[language=VHDLes]
+library ieee;
+use ieee.std_logic_1164.all;
+
+entity compuerta_and is
+    port ( a, b : in std_logic; y : out std_logic );
+end entity;
+
+architecture rtl of compuerta_and is
+begin
+    y <= a and b;       -- asignación concurrente: una compuerta AND
+end architecture;
+\end{lstlisting}
+
+El tipo \texttt{std\_logic} tiene nueve valores, no dos: además de \texttt{'0'} y
+\texttt{'1'} incluye \texttt{'U'} (sin inicializar), \texttt{'X'} (conflicto), \texttt{'Z'}
+(alta impedancia) y otros, de modo que la simulación puede mostrar señales que nadie ha
+asignado o que dos fuentes intentan fijar a la vez. \texttt{std\_logic\_vector} es un vector
+de ellos (un \emph{bus}).
+
+Dentro de un \texttt{process}, en cambio, las sentencias son \emph{secuenciales}: se
+ejecutan en orden cada vez que el proceso se activa, y \texttt{wait} lo suspende. Los
+procesos son la forma habitual de escribir lógica secuencial (registros, máquinas de
+estados) y \emph{testbenches}.
+
+\subsection{Del código a las compuertas}
+\label{sec:compuertas}
+
+Una asignación concurrente describe lógica combinacional: la salida depende solo de los
+valores actuales de las entradas. Por eso puede dibujarse directamente como compuertas. El
+analizador propio de VHDLLearn reconoce tres formas y las traduce según la
+tabla~\ref{tab:traduccion}:
+
+\begin{itemize}
+  \item \textbf{Simple}: \texttt{y <= a and (b or not c);}
+  \item \textbf{Condicional}: \texttt{y <= a when s = '1' else b;}
+  \item \textbf{Seleccionada}: \texttt{with s select y <= a when "00", b when "01", c when others;}
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Código & Dibujo \\
+\midrule
+\texttt{a and b}, \texttt{a or b}, \texttt{a xor b} & Compuerta AND, OR, XOR \\
+\texttt{(a and b) and c} & Una sola AND de tres entradas (se aplanan los operadores iguales) \\
+\texttt{not (a and b)}, \texttt{not (a or b)} & NAND, NOR (la negación se integra como burbuja) \\
+\texttt{a nand b}, \texttt{a nor b}, \texttt{a xnor b} & NAND, NOR, XNOR \\
+\texttt{s = '1'} / \texttt{s = '0'} & El cable \texttt{s} / un inversor sobre \texttt{s} \\
+\texttt{v0 when c0 else v1 when c1 else v2} & Cadena de multiplexores 2:1; el de la primera
+  condición, la de mayor prioridad, junto a la salida \\
+\texttt{with s select ...} & Un multiplexor con una entrada por opción (\texttt{others}
+  se rotula \texttt{*}) \\
+\texttt{a + b}, \texttt{a = b}, \texttt{rising\_edge(clk)}\ldots & Bloque rectangular rotulado
+  con el operador o la función \\
+Literal (\texttt{'1'}, \texttt{x"FF"}) & Constante junto a la entrada \\
+\bottomrule
+\end{tabularx}
+\caption{Traducción de expresiones a elementos del circuito
+(\clase{NetlistBuilder.buildOp}). Dos subexpresiones idénticas comparten la misma compuerta.}
+\label{tab:traduccion}
+\end{table}
+
+Las señales internas (\texttt{signal}) son cables con nombre. Como las conexiones se
+resuelven después de crear todas las compuertas, una señal puede usarse antes de asignarse en
+el texto y se pueden dibujar lazos de realimentación (por ejemplo, un biestable con dos NOR
+cruzadas). Si una señal se lee pero nunca se asigna, se dibuja como una entrada más y se
+avisa.
+
+\subsection{Dibujo por capas (método de Sugiyama)}
+
+Dibujar un circuito legible es un problema de dibujo de grafos dirigidos. VHDLLearn usa el
+método de Sugiyama~\cite{sugiyama}, el habitual para diagramas de flujo de izquierda a
+derecha:
+
+\begin{enumerate}
+  \item \textbf{Capas}. Las entradas van en la columna izquierda, las salidas en la derecha
+    y cada compuerta en una columna intermedia, de modo que las conexiones vayan hacia la
+    derecha. Los lazos se rompen invirtiendo provisionalmente alguna arista. Se prueban dos
+    criterios: cada compuerta lo más a la izquierda posible o lo más a la derecha posible.
+  \item \textbf{Nodos ficticios}. Un cable que salta varias columnas se divide con un punto
+    intermedio en cada columna, para que el paso siguiente lo tenga en cuenta.
+  \item \textbf{Orden dentro de cada columna}. Minimizar los cruces de cables es un problema
+    NP-difícil incluso entre dos columnas cuando una de ellas está fija~\cite{eades}. Se usa la heurística del
+    \emph{baricentro}: cada nodo se coloca a la altura media de sus vecinos de la columna
+    anterior, con barridos de izquierda a derecha y de derecha a izquierda, y después se
+    intercambian vecinos mientras eso reduzca los cruces. En compuertas conmutativas (AND,
+    OR\ldots) también se permutan las entradas.
+  \item \textbf{Alturas}. Se buscan alturas que dejen los cables lo más rectos posible
+    respetando el orden y la separación mínima. Es una regresión isotónica: el ajuste por
+    mínimos cuadrados de una sucesión no decreciente, que se resuelve exactamente con el
+    algoritmo \emph{pool adjacent violators}~\cite{pava}.
+  \item \textbf{Enrutado}. Los cables son ortogonales; cada señal usa un carril vertical en el
+    canal entre dos columnas y los carriles se ordenan para reducir cruces.
+\end{enumerate}
+
+El programa repite el proceso con hasta seis órdenes iniciales distintos y los dos criterios
+de capas, durante como máximo 150\,ms, y se queda con el dibujo con menos cruces; a igualdad,
+con el de cable más corto. La cabecera del panel muestra el número de cruces del resultado.
+
+\subsection{Cómo trabaja GHDL}
+\label{sec:ghdl}
+
+GHDL~\cite{ghdl} es un compilador y simulador de VHDL libre. Procesa un diseño en tres pasos,
+que corresponden a los del estándar del lenguaje~\cite{ieee1076}:
+
+\begin{enumerate}
+  \item \textbf{Análisis} (\texttt{ghdl -a}): comprueba la sintaxis y la semántica (tipos,
+    nombres declarados, direcciones de los puertos) de cada unidad y la guarda en una
+    biblioteca, \texttt{work} por defecto, representada por el archivo
+    \archivo{work-obj08.cf}. \texttt{ghdl -s} hace la misma comprobación sin guardar nada.
+  \item \textbf{Elaboración}: a partir de una entidad \emph{superior}, construye la jerarquía
+    completa del diseño (instancias, señales y procesos) y genera el código ejecutable. Con el
+    motor \emph{mcode} se compila directamente a memoria, sin crear un ejecutable en disco.
+  \item \textbf{Simulación}: ejecuta el modelo por eventos. Cuando una señal cambia, se
+    despiertan los procesos sensibles a ella; sus asignaciones programan nuevos cambios, que
+    se aplican en un \emph{ciclo delta} posterior sin que avance el tiempo simulado. El tiempo
+    solo avanza cuando no quedan eventos pendientes en el instante actual. La simulación
+    termina cuando no quedan eventos futuros o al llegar a \texttt{--stop-time}.
+\end{enumerate}
+
+VHDLLearn usa \texttt{ghdl --elab-run}, que elabora y simula en un solo paso, y
+\texttt{--wave=ondas.ghw} para guardar la evolución de todas las señales en el formato propio
+de GHDL, que GTKWave lee directamente.
+
+\subsection{El testbench y la entidad superior}
+
+Una entidad con puertos de entrada no tiene estímulos propios: si se simula sola, sus entradas
+quedan sin valor y el tiempo no avanza. Para probarla se escribe un \emph{testbench}: una
+entidad sin puertos que instancia el diseño y le aplica valores con un proceso:
+
+\begin{lstlisting}[language=VHDLes]
+entity tb is end;
+architecture sim of tb is
+    signal a, b, y : std_logic := '0';
+begin
+    dut: entity work.compuerta_and port map (a => a, b => b, y => y);
+    process begin
+        a <= '1';  b <= '1';  wait for 10 ns;
+        report "y = " & std_logic'image(y);
+        wait;                                  -- detiene el proceso para siempre
+    end process;
+end;
+\end{lstlisting}
+
+El testbench es la entidad \emph{superior}: la que nadie instancia. VHDLLearn la busca con
+\texttt{ghdl --find-top}; si hay varias candidatas, pide elegir una. El \texttt{wait} final es
+importante: sin él el proceso vuelve a empezar indefinidamente y la simulación solo termina
+por el tiempo máximo.
+
+%======================================================================
+\section{Estado previo a la revisión}
+
+El código se encontraba en \archivo{\textasciitilde/VHDL\_learn/VHDLLearn}, un proyecto Maven
+sin control de versiones, con 16 clases Java en cuatro paquetes (\texttt{ui},
+\texttt{editor}, \texttt{vhdl} y \texttt{circuit}). Funcionaban el editor y el dibujo del
+circuito. Ese estado se guarda como primer commit del repositorio (\commit{50b4567}).
+
+\begin{itemize}
+  \item \textbf{GHDL no se usaba}. GHDL 6.0.0 estaba instalado en el sistema y en la carpeta
+    superior había un \archivo{work-obj93.cf}, prueba de que se había ejecutado
+    \texttt{ghdl -a} a mano sobre \archivo{hello.vhd}. Pero ni el \archivo{pom.xml} ni el
+    código Java lo invocaban (no había \texttt{ProcessBuilder} ni \texttt{Runtime.exec}). Todo
+    el análisis lo hacía el analizador propio, que solo cubre el subconjunto combinacional y
+    no comprueba tipos. El código no se compilaba ni se simulaba en ningún momento.
+  \item \textbf{El JAR no era ejecutable}. \texttt{mvn package} generaba el JAR, pero su
+    manifiesto no indicaba la clase principal y \texttt{java -jar} fallaba con «no hay ningún
+    atributo de manifiesto principal». Solo se podía arrancar desde el IDE o con
+    \texttt{mvn exec:java}.
+  \item \textbf{Sin pruebas ni documentación} más allá de los comentarios del código, que son
+    claros y abundantes.
+\end{itemize}
+
+%======================================================================
+\section{Revisión: problemas encontrados}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}p{4.2cm}Xl@{}}
+\toprule
+Problema & Consecuencia & Estado \\
+\midrule
+No se usa GHDL & Un código que el analizador propio acepta puede no ser VHDL válido, y al
+  revés; no se puede simular ni ver ondas. & Resuelto \\
+\texttt{java -jar} no arranca & Hay que pasar por Maven o por el IDE. & Resuelto \\
+Sin control de versiones & No hay historial ni copia de seguridad. & Resuelto \\
+F6 capturado por \texttt{JSplitPane} & Swing usa F6 para cambiar de panel; el atajo de
+  \emph{Ver ondas} no llegaba al menú (encontrado durante las pruebas). & Resuelto \\
+GTKWave se cierra sin aviso & Con un diseño sin testbench las ondas duran 0\,ns y GTKWave
+  termina al instante; el usuario no sabe por qué (encontrado en las pruebas). & Resuelto \\
+Dos analizadores & El dibujo y GHDL pueden señalar líneas distintas para el mismo error. &
+  Documentado \\
+Sin pruebas automáticas & Los cambios solo se pueden comprobar a mano. & Pendiente \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%======================================================================
+\section{Mejoras realizadas}
+
+\subsection{Integración con GHDL}
+
+Se añadió el paquete \texttt{com.vhdllearn.ghdl} y una consola en la interfaz:
+
+\begin{itemize}
+  \item \clase{GhdlRunner} busca el ejecutable (propiedad \texttt{-Dghdl.path}, variable
+    \texttt{GHDL} o \texttt{PATH}), escribe el texto del editor en una carpeta temporal
+    propia de la sesión y ejecuta \texttt{ghdl -s}, \texttt{-a}, \texttt{--find-top} y
+    \texttt{--elab-run}. Cada operación empieza con la carpeta limpia, para que no queden
+    unidades de compilaciones anteriores. Los procesos tienen un tiempo máximo (20\,s para el
+    análisis, 60\,s para la simulación) tras el que se matan con sus descendientes, y la salida
+    se limita a 200\,000 caracteres.
+  \item \clase{GhdlDiagnostic} interpreta los mensajes de GHDL (errores de análisis y
+    \texttt{report}/\texttt{assert} de simulación) con su línea, columna, instante y gravedad.
+  \item \textbf{Verificación automática}: 700\,ms después de dejar de escribir, \texttt{ghdl -s}
+    revisa el código en segundo plano (tarda unos 5\,ms) y los errores aparecen subrayados en
+    el editor con su mensaje al pasar el ratón (figura~\ref{fig:error}).
+  \item \textbf{Menú GHDL}: \emph{Verificar} (F7), \emph{Compilar y simular} (F5), \emph{Ver
+    ondas en GTKWave} (F6), y las opciones de estándar (VHDL-93c, 2002 o 2008), paquetes de
+    Synopsys, tiempo de simulación (1\,µs por defecto) y entidad superior.
+  \item \textbf{Consola}: muestra cada comando ejecutado y su salida con colores; un clic en un
+    mensaje con posición lleva el cursor a esa línea y columna. Tiene en cuenta que GHDL cuenta
+    los tabuladores hasta el siguiente múltiplo de 8.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/error_tooltip.png}
+\caption{Error de sintaxis: falta el \texttt{;} de la línea 14. GHDL lo señala en la línea 14,
+columna 17 (consola y tooltip); el analizador propio del circuito, en la línea 15, donde
+encuentra el \texttt{end}. Mientras hay errores, el circuito muestra el último dibujo válido
+atenuado.}
+\label{fig:error}
+\end{figure}
+
+Las operaciones de GHDL se ejecutan en hilos de fondo y la interfaz no se bloquea. Un contador
+de generación descarta los resultados de verificaciones que quedan obsoletas porque el texto ha
+vuelto a cambiar o porque se ha lanzado una compilación completa.
+
+\subsection{Correcciones}
+
+\begin{itemize}
+  \item \textbf{Atajo F6}. \texttt{JSplitPane} reserva F6 para mover el foco entre paneles y se
+    lo quedaba antes que el menú. Se elimina esa asociación en los dos paneles divididos.
+  \item \textbf{GTKWave con ondas vacías}. Si GTKWave termina con error, la consola explica que
+    una simulación de 0\,ns no tiene ondas y sugiere escribir un testbench con \texttt{wait for}.
+  \item \textbf{Manifiesto del JAR}. El \archivo{pom.xml} configura \texttt{maven-jar-plugin}
+    con \texttt{Main-Class: com.vhdllearn.App}; ahora \texttt{java -jar} funciona.
+\end{itemize}
+
+\subsection{Organización del proyecto}
+
+El proyecto está en un repositorio Git (rama \texttt{main}) con un \archivo{.gitignore} que
+excluye \archivo{target/}, los archivos auxiliares de LaTeX, las bibliotecas \archivo{*.cf} de
+GHDL y los archivos privados de NetBeans. La documentación está en \archivo{docs/}: este informe,
+la \emph{Guía técnica del código} y las figuras.
+
+\subsection{Historial de commits}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Commit & Descripción \\
+\midrule
+\commit{50b4567} & Estado inicial de VHDLLearn: editor y dibujo del circuito, sin GHDL. \\
+\commit{a195810} & Integración con GHDL: verificación, simulación y ondas. \\
+\commit{f157a2b} & \archivo{pom.xml}: clase principal en el manifiesto para ejecutar con
+  \texttt{java -jar}. \\
+--- & Guía técnica e informe técnico (el commit que añade este documento). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%======================================================================
+\section{Verificación}
+
+\subsection{Pruebas sin interfaz}
+
+Un programa de prueba usó \clase{GhdlRunner} directamente:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}Xl@{}}
+\toprule
+Caso & Resultado \\
+\midrule
+AND + testbench, simular & Correcto; entidad \texttt{tb}; \texttt{report} \texttt{y = '1'} a los 10\,ns; ondas creadas \\
+Falta \texttt{;}, línea con tabulador & Error en línea 3, columna 23 (tabulador = 8 columnas) \\
+\texttt{assert false ... severity failure} & Falla; diagnóstico de gravedad \texttt{ERROR} a 0\,ms \\
+Dos entidades sin testbench & \texttt{--find-top} falla; se listan las entidades \texttt{a, b} \\
+Reloj que no se detiene, \texttt{--stop-time=50ns} & Termina correctamente a los 50\,ns \\
+\texttt{entityNames} con comentarios y mayúsculas & \texttt{[a, b]}: ignora la entidad comentada \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Pruebas con la interfaz}
+
+La aplicación se ejecutó en el escritorio real (XFCE) y se manejó con \texttt{xdotool}; cada
+paso se comprobó con capturas de la ventana.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Prueba & Resultado \\
+\midrule
+Arranque & Sin excepciones; versión y ruta de GHDL en la consola \\
+Verificación automática & Al borrar un \texttt{;}: subrayado y «2 errores»; tooltip con los mensajes \\
+F7 & Errores en rojo en la consola \\
+Clic en un mensaje & Cursor en línea 14, columna 17 \\
+F5 sin testbench & Entidad \texttt{compuerta\_and}, simulación correcta \\
+F5 con testbench & Entidad \texttt{tb}; \texttt{report} en azul a los 30\,ns (figura~\ref{fig:captura}) \\
+F6 & Antes de la corrección no hacía nada; después abre GTKWave con \archivo{ondas.ghw} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Las pruebas con \texttt{xdotool} tienen una trampa con el teclado español: \texttt{xdotool type}
+no escribe el apóstrofo, que es tecla muerta, y \texttt{xdotool key F7} llegaba a Java como otra
+tecla. Se resolvió enviando los códigos de tecla con \texttt{keydown}/\texttt{keyup} y pegando el
+código desde el portapapeles.
+
+\subsection{Construcción}
+
+Con Maven 3.9.12: \texttt{mvn clean package} sin errores; \texttt{mvn exec:java} abre la
+aplicación y simula el testbench de la figura~\ref{fig:captura}; \texttt{java -jar} arranca
+tras la corrección del manifiesto.
+
+%======================================================================
+\section{Rendimiento}
+
+\subsection{Cómo se midió}
+
+En el equipo de la tabla~\ref{tab:equipo}. Los tiempos de GHDL son la mediana de 10 repeticiones y los del
+dibujo, la mediana de 25 tras 5 de calentamiento de la máquina virtual de Java, medidos con
+\texttt{System.nanoTime} alrededor de cada llamada. Se usaron dos diseños: la compuerta AND con
+su testbench (1 compuerta) y un sumador de 8 bits escrito con compuertas (33 compuertas en el
+dibujo). El arranque se midió desde el lanzamiento de \texttt{java -jar} hasta que aparece la
+ventana (tres repeticiones).
+
+\subsection{Tiempo de cada acción}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Acción & AND + testbench & Sumador de 8 bits \\
+\midrule
+Dibujo del circuito (análisis + red + colocación) & 0,7\,ms & 32\,ms \\
+\quad primera vez (Java aún sin optimizar) & 83\,ms & 147\,ms \\
+Verificación automática (\texttt{ghdl -s}) & 5\,ms & 4\,ms \\
+Verificar, F7 (\texttt{ghdl -a}) & 5\,ms & 4\,ms \\
+Compilar y simular, F5 (1\,µs) & 25\,ms & 24\,ms \\
+\bottomrule
+\end{tabular}
+\caption{Tiempos medidos. A ellos se suman los retardos deliberados de 250\,ms (circuito) y
+700\,ms (verificación) tras la última tecla.}
+\end{table}
+
+Otros datos:
+\begin{itemize}
+  \item \textbf{Arranque}: entre 0,45 y 0,53\,s hasta que aparece la ventana.
+  \item \textbf{Simulación larga}: el testbench sin \texttt{wait} final, simulado hasta 1\,ms,
+    tarda 263\,ms; el tiempo crece con la duración simulada y con la actividad de las señales.
+\end{itemize}
+
+\subsection{Dónde se va el tiempo}
+
+\begin{itemize}
+  \item En GHDL, casi todo es arranque del proceso y elaboración: analizar un archivo pequeño
+    cuesta lo mismo que no hacer nada, y simular 1\,µs de un diseño pequeño unos 20\,ms más.
+    Por eso la verificación automática al escribir es prácticamente gratuita.
+  \item En el dibujo, la colocación domina con circuitos medianos: pasa de menos de 1\,ms a
+    32\,ms al subir de 1 a 33 compuertas, porque se prueban hasta 12 estrategias. El presupuesto
+    de 150\,ms limita el peor caso.
+\end{itemize}
+
+\subsection{Memoria y espacio en disco}
+
+\begin{itemize}
+  \item Memoria residente del proceso: unos 165\,MB, casi todo de la máquina virtual de Java y
+    Swing; el montón ocupado por los datos del programa es de unos 4\,MB.
+  \item JAR: 145\,KB, sin dependencias.
+  \item Carpeta temporal de GHDL: unos pocos KB por diseño (código, biblioteca y ondas); se
+    borra al cerrar el programa.
+\end{itemize}
+
+\subsection{Cómo mejorarlo}
+
+No hace falta para el uso previsto. Si se trabajara con diseños grandes: recolorear solo la
+zona editada en lugar del documento entero, reducir las estrategias de colocación cuando el
+circuito tenga muchas compuertas, y no repetir la verificación si el texto no ha cambiado
+desde la última.
+
+%======================================================================
+\section{Estado actual y limitaciones}
+
+\begin{itemize}
+  \item \textbf{Dos analizadores}. El dibujo usa el analizador propio y los subrayados usan
+    GHDL; pueden indicar líneas distintas para el mismo error (figura~\ref{fig:error}). El
+    analizador propio no comprueba tipos: un circuito dibujado no garantiza código válido. La
+    referencia es GHDL.
+  \item \textbf{Subconjunto dibujado}. No se dibujan \texttt{process}, \texttt{generate},
+    \texttt{block} ni instancias de componentes, que se omiten con un aviso. Las asignaciones a
+    bits sueltos se dibujan como si fueran al vector completo. Se dibuja solo la primera
+    entidad del archivo.
+  \item \textbf{Un archivo por diseño}. GHDL solo recibe el texto del editor; no hay proyectos de
+    varios archivos.
+  \item \textbf{Opciones no persistentes}. Estándar, tiempo de simulación y entidad superior no
+    se guardan entre sesiones.
+  \item \textbf{Sin pruebas automáticas}.
+\end{itemize}
+
+%======================================================================
+\section{Recomendaciones}
+
+\begin{enumerate}
+  \item \textbf{Pruebas JUnit} para \clase{GhdlDiagnostic.parse}, el analizador propio, la
+    construcción de la red y \clase{GhdlRunner.simulate} (saltando esta última si GHDL no está
+    instalado).
+  \item \textbf{Dibujar los \texttt{process} combinacionales}, traduciendo
+    \texttt{if/elsif/else} y \texttt{case} a multiplexores; es la carencia más visible del
+    dibujo, porque es como se escribe la mayor parte del VHDL real.
+  \item \textbf{Guardar las opciones} con \texttt{java.util.prefs.Preferences}.
+  \item \textbf{Elegir la entidad que se dibuja}: usar la misma entidad superior que GHDL, o
+    la entidad que instancia el testbench, en lugar de la primera del archivo.
+  \item \textbf{Proyectos de varios archivos}: analizar todos los \texttt{.vhd} de una carpeta
+    antes de elaborar.
+  \item \textbf{Ondas dentro de la aplicación}: leer el VCD que también genera GHDL y dibujar
+    las señales en un panel propio, sin depender de GTKWave.
+\end{enumerate}
+
+\begin{thebibliography}{9}
+\bibitem{ghdl} T.~Gingold y colaboradores, \emph{GHDL: VHDL 2008/93/87 simulator}.
+  \url{https://github.com/ghdl/ghdl}
+\bibitem{ieee1076} IEEE, \emph{IEEE Standard for VHDL Language Reference Manual},
+  IEEE Std 1076-2008.
+\bibitem{sugiyama} K.~Sugiyama, S.~Tagawa y M.~Toda, «Methods for visual understanding of
+  hierarchical system structures», \emph{IEEE Transactions on Systems, Man, and Cybernetics},
+  11(2):109--125, 1981.
+\bibitem{eades} P.~Eades y N.~C.~Wormald, «Edge crossings in drawings of bipartite
+  graphs», \emph{Algorithmica}, 11(4):379--403, 1994.
+\bibitem{pava} M.~Ayer, H.~D.~Brunk, G.~M.~Ewing, W.~T.~Reid y E.~Silverman, «An empirical
+  distribution function for sampling with incomplete information», \emph{The Annals of
+  Mathematical Statistics}, 26(4):641--647, 1955.
+\end{thebibliography}
+
+\end{document}

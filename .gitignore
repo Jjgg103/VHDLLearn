@@ -1,0 +1,17 @@
+# Resultados de compilación (se regeneran con mvn package)
+target/
+
+# Archivos auxiliares de LaTeX (los PDF de docs/ sí se guardan)
+docs/*.aux
+docs/*.log
+docs/*.out
+docs/*.toc
+docs/*.lof
+docs/*.lot
+
+# Bibliotecas que crea GHDL si se usa a mano dentro del proyecto
+*.cf
+
+# NetBeans
+nbproject/private/
+nbactions.xml

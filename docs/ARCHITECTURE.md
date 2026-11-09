@@ -1,0 +1,154 @@
+# UFBR — arquitectura
+
+UFBR (*Universal FPGA Board Recognition*) convierte "un archivo VHDL + el nombre
+de una tarjeta" en una FPGA programada, sin proyectos, sin elegir el part y sin
+escribir archivos de restricciones.
+
+Es un proyecto **independiente del fabricante**. Vivado, Quartus o Gowin son
+backends opcionales; el objetivo a largo plazo es un flujo completamente libre
+(GHDL → yosys → nextpnr → generador de bitstream → openFPGALoader).
+
+> Estado: hitos 0 (infraestructura) y 1 (modelo, esquema, importador XDC y
+> PYNQ-Z2). Las secciones marcadas *(pendiente)* se completan en los hitos
+> siguientes.
+
+## Módulos
+
+Todo vive en `com.vhdllearn.ufbr`, dentro del repositorio de VHDLLearn, pero
+**sin depender de la GUI**: `ArchitectureTest` falla si algo de `ufbr` importa
+`ui`, `editor`, `circuit`, Swing o AWT. Solo puede usar `vhdl` (parser), `ghdl`
+(GHDL) y `util`. Así se puede separar en su propio repositorio cuando convenga.
+
+| Paquete | Qué hace |
+|---|---|
+| `ufbr.model` | Modelo neutral: `Board`, `Fpga`, `Clock`, `Resource`, `PinSpec`, `Fact<T>`, `Confidence` |
+| `ufbr.board` | Carga y validación: `BoardLoader` (YAML → esquema → reglas → citas), `BoardSchema`, `BoardValidator`, `SourceCitations`, `BoardRepository` |
+| `ufbr.importer` | `Importer` (interfaz), `XdcImporter`, stubs `PendingImporter` (PDF, board files de Vivado, LiteX) |
+| `ufbr.tools` | Catálogo neutral de herramientas externas e inventario (`ufbr doctor`) |
+| `ufbr.cli` | `UfbrCli` y subcomandos (`boards`, `import`, `doctor`) |
+| `util` | `Executables` (buscar programas) y `ProcessRunner` (ejecutar con tiempo límite); los comparte `ghdl.GhdlRunner` |
+| *(pendiente)* `ufbr.hdl`, `ufbr.mapping`, `ufbr.backend`, `ufbr.hw` | Puertos del top, mapeo, backends, detección y programación |
+
+## Modelo de datos
+
+Un YAML por tarjeta en `boards/<id>.yaml`, validado con
+`src/main/resources/ufbr/board.schema.json` (JSON Schema 2020-12).
+
+```yaml
+schema_version: 1
+id: pynq-z2                       # valor de --board
+board:   {name, manufacturer, revision}                    # cada uno es un Fact
+fpga:    {vendor, family, device, package, speed_grade, part}
+clocks:
+  - id: sysclk
+    frequency_hz: {value: 125000000, confidence: documented, source: "sources/...xdc:9"}
+    pin: {pin: H16, iostandard: LVCMOS33, confidence: documented, source: "sources/...xdc:8"}
+resources:
+  - id: led
+    kind: led                     # led, rgb_led, button, switch, seven_segment, uart, pmod, gpio, ...
+    direction:    {value: output, confidence: documented, source: "sources/...xdc:25"}
+    active_level: {confidence: unknown, source: el XDC no lo indica}
+    pull:         {confidence: unknown, source: el XDC no lo indica}
+    pins:
+      - {index: 0, pin: R14, iostandard: LVCMOS33, confidence: documented, source: "sources/...xdc:27"}
+sources:
+  - {file: sources/pynq-z2/PYNQ-Z2_v1.0.xdc, url: ..., sha256: ...}
+```
+
+- **`Fact<T>`**: valor + `confidence` + `source`. Un dato `unknown` no lleva valor.
+  Un dato `verified`, `documented` o `inferred` lleva valor y `source`.
+- **`PinSpec`**: pin del encapsulado y estándar eléctrico. Van juntos porque
+  siempre salen de la misma línea; su `confidence` cubre a los dos.
+- **Recursos**: vectoriales (pines con `index`; el bit *i* del puerto va al pin
+  con `index: i`), compuestos (pines con `signal`, p. ej. `r/g/b`) o de un bit.
+- **Neutralidad**: no hay ningún concepto de Vivado en el modelo. `part` es el
+  identificador del fabricante del chip; cada backend lo traduce. Los
+  estándares (`LVCMOS33`, `TMDS_33`) se guardan tal como los escribe el
+  documento; cada backend los valida para su herramienta.
+
+### Confianza
+
+| Valor | Significa | ¿Construir/programar? |
+|---|---|---|
+| `verified` | Comprobado en la tarjeta real | sí |
+| `documented` | Literal en un documento citado como `archivo:línea` | sí |
+| `inferred` | Deducido; `source` explica cómo | solo con `--allow-unverified` |
+| `unknown` | No se sabe | solo con `--allow-unverified` |
+
+La regla bloquea los datos que llegan al hardware o a las restricciones: `part`,
+pin y estándar de cada puerto usado, dirección del recurso y frecuencia de los
+relojes usados. Polaridad, pull, familia y nombres son informativos: se
+muestran con su confianza pero no bloquean, porque en v0.1 no se genera nada a
+partir de ellos.
+
+### Comprobación de citas (`SourceCitations`)
+
+`ufbr boards check` (y los tests) comprueban que:
+
+1. cada archivo de `sources` existe y su SHA-256 coincide con el guardado;
+2. cada `source` con forma `archivo:línea[,línea]` cita un archivo declarado y
+   una línea que existe;
+3. la línea citada de un pin confiable contiene **ese pin y ese estándar** como
+   palabras completas;
+4. la línea citada de una frecuencia contiene un `-period` que la respalda
+   (con un 0,01 % de tolerancia) o un `frequency value="..."`;
+5. la línea citada de un dato textual (`part`, `vendor`...) contiene el valor.
+
+Un pin escrito de memoria, o copiado mal, no pasa el punto 3.
+
+### Fuentes contradictorias
+
+Si dos documentos oficiales dicen cosas distintas de un mismo pin, ese pin se
+marca `unknown` y `source` cita las dos líneas. En PYNQ-Z2 pasa con los 8 pines
+de HDMI Tx: el XDC dice `TMDS_33` y `part0_pins.xml` dice `LVCMOS33`
+(`PynqZ2BoardTest` lo vigila).
+
+## Importadores
+
+```java
+public interface Importer {
+    String id();
+    String description();
+    boolean accepts(Path file);
+    default boolean available() { return true; }
+    Result importFrom(Request request) throws IOException;   // → Board + avisos
+}
+```
+
+Un importador produce un **borrador** del mismo `Board`. Lo que el documento no
+dice queda `unknown`. Una persona lo revisa, completa `board` y `fpga` con sus
+fuentes y lo guarda en `boards/`. Un importador nuevo (PDF, board files de
+Vivado, LiteX) no necesita cambiar el modelo: solo tiene que poner `confidence`
+y `source` a cada dato que extraiga.
+
+`XdcImporter` lee XDC master estilo Digilent/TUL, con líneas comentadas o no y
+en formato `-dict {...}` o de una propiedad por línea:
+
+- **Clase del recurso:** sale del encabezado de sección (`## LEDs`,
+  `##Buttons`...). La dirección se deduce de la clase (LED → salida, botón y
+  switch → entrada, Pmod y GPIO → inout) y cita la línea del encabezado. Las
+  demás clases quedan con dirección `unknown`.
+- **Marcas `<???>`:** cada una deja el dato `unknown` y genera un aviso con su
+  línea. Un puerto `<???>` es un error, porque no se sabe a qué recurso
+  pertenece.
+- **Comentarios:** los de cada línea (`#IO_L.. Sch=..`) **no** se usan. Hay
+  archivos oficiales en los que están mal.
+- **Choques de nombres:** un escalar con el mismo nombre que un vector se
+  renombra a `<id>_scalar`.
+
+## Cómo agregar una tarjeta
+
+1. Descarga los documentos oficiales a `boards/sources/<id>/`, sin
+   modificarlos. Anota la URL, la fecha y el SHA-256 en `boards/sources/SOURCES.md`.
+2. Importa el XDC master:
+   `ufbr import boards/sources/<id>/<archivo>.xdc --id <id> --as sources/<id>/<archivo>.xdc --url <url> -o boards/<id>.yaml`
+3. Completa `board` y `fpga` citando `archivo:línea` del documento que los
+   contiene (board files, manual). Si algo no está documentado, déjalo
+   `unknown` o `inferred` con la explicación.
+4. Añade a `sources` cada documento citado, con su `sha256`.
+5. Si hay un segundo documento independiente, crúzalo (ver `PynqZ2BoardTest`)
+   y marca `unknown` lo que se contradiga.
+6. `ufbr boards check <id>` tiene que dar 0 errores. Añade un test como
+   `PynqZ2BoardTest`, con su golden contra el importador.
+
+## Cómo agregar un backend *(pendiente: hito 4)*

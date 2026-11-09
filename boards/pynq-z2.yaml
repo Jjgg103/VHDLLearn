@@ -1,0 +1,1724 @@
+# PYNQ-Z2 (TUL) — descripción de tarjeta UFBR.
+#
+# Pines, relojes y direcciones: importados con 'ufbr import' del XDC master
+# oficial de TUL (sources/pynq-z2/PYNQ-Z2_v1.0.xdc) y cruzados en los tests con
+# el segundo pinout oficial (board-files-A.0/part0_pins.xml).
+# Tarjeta y FPGA: board files oficiales de TUL (sources/pynq-z2/board-files-A.0/board.xml).
+# Polaridad y pull de los recursos: ninguna de las dos fuentes los indica → unknown.
+# HDMI Tx (8 pines): el XDC dice TMDS_33 y part0_pins.xml dice LVCMOS33 → unknown hasta
+# resolverlo con el esquemático o midiendo en la tarjeta.
+# Comprueba cualquier cambio con: ufbr boards check pynq-z2
+schema_version: 1
+id: pynq-z2
+board:
+  name:
+    value: PYNQ-Z2
+    confidence: documented
+    source: sources/pynq-z2/board-files-A.0/board.xml:4
+  manufacturer:
+    value: TUL
+    confidence: documented
+    source: sources/pynq-z2/board-files-A.0/board.xml:2
+  revision:
+    value: "1.0"
+    confidence: documented
+    source: sources/pynq-z2/board-files-A.0/board.xml:9
+fpga:
+  vendor:
+    value: xilinx
+    confidence: documented
+    source: sources/pynq-z2/board-files-A.0/board.xml:14
+  family:
+    value: zynq-7000
+    confidence: inferred
+    source: "derivado del part xc7z020clg400-1: el prefijo xc7z corresponde a Zynq-7000"
+  device:
+    value: xc7z020
+    confidence: documented
+    source: sources/pynq-z2/board-files-A.0/board.xml:14
+  package:
+    value: clg400
+    confidence: documented
+    source: sources/pynq-z2/board-files-A.0/board.xml:14
+  speed_grade:
+    value: "-1"
+    confidence: documented
+    source: sources/pynq-z2/board-files-A.0/board.xml:14
+  part:
+    value: xc7z020clg400-1
+    confidence: documented
+    source: sources/pynq-z2/board-files-A.0/board.xml:14
+clocks:
+  - id: sysclk
+    description: Clock signal 125 MHz
+    frequency_hz:
+      value: 125000000
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:9
+    pin:
+      pin: H16
+      iostandard: LVCMOS33
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:8
+resources:
+  - id: sw
+    kind: switch
+    description: Switches
+    direction:
+      value: input
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:11
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 0
+        pin: M20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:13
+      - index: 1
+        pin: M19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:14
+  - id: led4
+    kind: rgb_led
+    description: RGB LEDs
+    direction:
+      value: output
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:16
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - signal: b
+        pin: L15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:18
+      - signal: g
+        pin: G17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:19
+      - signal: r
+        pin: N15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:20
+  - id: led5
+    kind: rgb_led
+    description: RGB LEDs
+    direction:
+      value: output
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:16
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - signal: b
+        pin: G14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:21
+      - signal: g
+        pin: L14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:22
+      - signal: r
+        pin: M15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:23
+  - id: led
+    kind: led
+    description: LEDs
+    direction:
+      value: output
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:25
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 0
+        pin: R14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:27
+      - index: 1
+        pin: P14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:28
+      - index: 2
+        pin: N16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:29
+      - index: 3
+        pin: M14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:30
+  - id: btn
+    kind: button
+    description: Buttons
+    direction:
+      value: input
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:32
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 0
+        pin: D19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:34
+      - index: 1
+        pin: D20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:35
+      - index: 2
+        pin: L20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:36
+      - index: 3
+        pin: L19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:37
+  - id: ja
+    kind: pmod
+    description: PmodA
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:39
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 0
+        pin: Y18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:41
+      - index: 1
+        pin: Y19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:42
+      - index: 2
+        pin: Y16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:43
+      - index: 3
+        pin: Y17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:44
+      - index: 4
+        pin: U18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:45
+      - index: 5
+        pin: U19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:46
+      - index: 6
+        pin: W18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:47
+      - index: 7
+        pin: W19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:48
+  - id: jb
+    kind: pmod
+    description: PmodB
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:50
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 0
+        pin: W14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:52
+      - index: 1
+        pin: Y14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:53
+      - index: 2
+        pin: T11
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:54
+      - index: 3
+        pin: T10
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:55
+      - index: 4
+        pin: V16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:56
+      - index: 5
+        pin: W16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:57
+      - index: 6
+        pin: V12
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:58
+      - index: 7
+        pin: W13
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:59
+  - id: adr0
+    kind: audio
+    description: Audio
+    direction:
+      confidence: unknown
+      source: la sección 'Audio' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: M17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:63
+  - id: adr1
+    kind: audio
+    description: Audio
+    direction:
+      confidence: unknown
+      source: la sección 'Audio' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: M18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:64
+  - id: au_mclk_r
+    kind: audio
+    description: Audio
+    direction:
+      confidence: unknown
+      source: la sección 'Audio' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: U5
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:66
+  - id: au_sda_r
+    kind: audio
+    description: Audio
+    direction:
+      confidence: unknown
+      source: la sección 'Audio' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: T9
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:67
+  - id: au_scl_r
+    kind: audio
+    description: Audio
+    direction:
+      confidence: unknown
+      source: la sección 'Audio' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: U9
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:68
+  - id: au_dout_r
+    kind: audio
+    description: Audio
+    direction:
+      confidence: unknown
+      source: la sección 'Audio' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: F17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:69
+  - id: au_din_r
+    kind: audio
+    description: Audio
+    direction:
+      confidence: unknown
+      source: la sección 'Audio' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: G18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:70
+  - id: au_wclk_r
+    kind: audio
+    description: Audio
+    direction:
+      confidence: unknown
+      source: la sección 'Audio' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: T17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:71
+  - id: au_bclk_r
+    kind: audio
+    description: Audio
+    direction:
+      confidence: unknown
+      source: la sección 'Audio' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: R18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:72
+  - id: ar_an0_p
+    kind: other
+    description: Single Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'Single Ended Analog Inputs' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: E17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:79
+  - id: ar_an0_n
+    kind: other
+    description: Single Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'Single Ended Analog Inputs' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: D18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:80
+  - id: ar_an1_p
+    kind: other
+    description: Single Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'Single Ended Analog Inputs' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: E18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:81
+  - id: ar_an1_n
+    kind: other
+    description: Single Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'Single Ended Analog Inputs' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: E19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:82
+  - id: ar_an2_p
+    kind: other
+    description: Single Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'Single Ended Analog Inputs' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: K14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:83
+  - id: ar_an2_n
+    kind: other
+    description: Single Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'Single Ended Analog Inputs' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: J14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:84
+  - id: ar_an3_p
+    kind: other
+    description: Single Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'Single Ended Analog Inputs' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: K16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:85
+  - id: ar_an3_n
+    kind: other
+    description: Single Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'Single Ended Analog Inputs' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: J16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:86
+  - id: ar_an4_p
+    kind: other
+    description: Single Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'Single Ended Analog Inputs' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: J20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:87
+  - id: ar_an4_n
+    kind: other
+    description: Single Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'Single Ended Analog Inputs' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: H20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:88
+  - id: ar_an5_p
+    kind: other
+    description: Single Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'Single Ended Analog Inputs' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: G19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:89
+  - id: ar_an5_n
+    kind: other
+    description: Single Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'Single Ended Analog Inputs' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: G20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:90
+  - id: ar
+    kind: gpio
+    description: Arduino Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:92
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 0
+        pin: T14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:94
+      - index: 1
+        pin: U12
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:95
+      - index: 2
+        pin: U13
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:96
+      - index: 3
+        pin: V13
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:97
+      - index: 4
+        pin: V15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:98
+      - index: 5
+        pin: T15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:99
+      - index: 6
+        pin: R16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:100
+      - index: 7
+        pin: U17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:101
+      - index: 8
+        pin: V17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:102
+      - index: 9
+        pin: V18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:103
+      - index: 10
+        pin: T16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:104
+      - index: 11
+        pin: R17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:105
+      - index: 12
+        pin: P18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:106
+      - index: 13
+        pin: N17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:107
+  - id: a_scalar
+    kind: gpio
+    description: Arduino Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:92
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: Y13
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:108
+  - id: a
+    kind: other
+    description: Arduino Digital I/O On Outer Analog Header
+    direction:
+      confidence: unknown
+      source: la sección 'Arduino Digital I/O On Outer Analog Header' no permite saber
+        la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 0
+        pin: Y11
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:113
+      - index: 1
+        pin: Y12
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:114
+      - index: 2
+        pin: W11
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:115
+      - index: 3
+        pin: V11
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:116
+      - index: 4
+        pin: T5
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:117
+      - index: 5
+        pin: U10
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:118
+  - id: ck_miso
+    kind: spi
+    description: Arduino SPI
+    direction:
+      confidence: unknown
+      source: la sección 'Arduino SPI' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: W15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:122
+  - id: ck_mosi
+    kind: spi
+    description: Arduino SPI
+    direction:
+      confidence: unknown
+      source: la sección 'Arduino SPI' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: T12
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:123
+  - id: ck_sck
+    kind: spi
+    description: Arduino SPI
+    direction:
+      confidence: unknown
+      source: la sección 'Arduino SPI' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: H15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:124
+  - id: ck_ss
+    kind: spi
+    description: Arduino SPI
+    direction:
+      confidence: unknown
+      source: la sección 'Arduino SPI' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: F16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:125
+  - id: ar_scl
+    kind: i2c
+    description: Arduino I2C
+    direction:
+      confidence: unknown
+      source: la sección 'Arduino I2C' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: P16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:129
+  - id: ar_sda
+    kind: i2c
+    description: Arduino I2C
+    direction:
+      confidence: unknown
+      source: la sección 'Arduino I2C' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: P15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:130
+  - id: rpio_02_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: W18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:134
+  - id: rpio_03_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: W19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:135
+  - id: rpio_04_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: Y18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:136
+  - id: rpio_05_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: Y19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:137
+  - id: rpio_06_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: U18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:138
+  - id: rpio_07_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: U19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:139
+  - id: rpio_08_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: F19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:140
+  - id: rpio_09_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: V10
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:141
+  - id: rpio_10_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: V8
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:142
+  - id: rpio_11_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: W10
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:143
+  - id: rpio_12_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: B20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:144
+  - id: rpio_13_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: W8
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:145
+  - id: rpio_14_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: V6
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:146
+  - id: rpio_15_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: Y6
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:147
+  - id: rpio_16_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: B19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:148
+  - id: rpio_17_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: U7
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:149
+  - id: rpio_18_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: C20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:150
+  - id: rpio_19_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: Y8
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:151
+  - id: rpio_20_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: A20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:152
+  - id: rpio_21_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: Y9
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:153
+  - id: rpio_22_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: U8
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:154
+  - id: rpio_23_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: W6
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:155
+  - id: rpio_24_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: Y7
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:156
+  - id: rpio_25_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: F20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:157
+  - id: rpio_26_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: W9
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:158
+  - id: rpio_sd_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: Y16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:159
+  - id: rpio_sc_r
+    kind: gpio
+    description: Raspberry Digital I/O
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:132
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: Y17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:160
+  - id: hdmi_rx_cec
+    kind: video
+    description: HDMI Rx
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI Rx' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: H17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:164
+  - id: hdmi_rx_clk_n
+    kind: video
+    description: HDMI Rx
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI Rx' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: P19
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:165
+  - id: hdmi_rx_clk_p
+    kind: video
+    description: HDMI Rx
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI Rx' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: N18
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:166
+  - id: hdmi_rx_d_n
+    kind: video
+    description: HDMI Rx
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI Rx' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 0
+        pin: W20
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:167
+      - index: 1
+        pin: U20
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:169
+      - index: 2
+        pin: P20
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:171
+  - id: hdmi_rx_d_p
+    kind: video
+    description: HDMI Rx
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI Rx' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 0
+        pin: V20
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:168
+      - index: 1
+        pin: T20
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:170
+      - index: 2
+        pin: N20
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:172
+  - id: hdmi_rx_hpd
+    kind: video
+    description: HDMI Rx
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI Rx' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: T19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:173
+  - id: hdmi_rx_scl
+    kind: video
+    description: HDMI Rx
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI Rx' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: U14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:174
+  - id: hdmi_rx_sda
+    kind: video
+    description: HDMI Rx
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI Rx' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: U15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:175
+  - id: hdmi_tx_cec
+    kind: video
+    description: HDMI Tx
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI Tx' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: G15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:179
+  - id: hdmi_tx_clk_n
+    kind: video
+    description: HDMI Tx
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI Tx' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: L17
+        iostandard: TMDS_33
+        confidence: unknown
+        source: "contradicción entre fuentes oficiales: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:180 dice TMDS_33 y sources/pynq-z2/board-files-A.0/part0_pins.xml:99 dice LVCMOS33"
+  - id: hdmi_tx_clk_p
+    kind: video
+    description: HDMI Tx
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI Tx' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: L16
+        iostandard: TMDS_33
+        confidence: unknown
+        source: "contradicción entre fuentes oficiales: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:181 dice TMDS_33 y sources/pynq-z2/board-files-A.0/part0_pins.xml:98 dice LVCMOS33"
+  - id: hdmi_tx_d_n
+    kind: video
+    description: HDMI Tx
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI Tx' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 0
+        pin: K18
+        iostandard: TMDS_33
+        confidence: unknown
+        source: "contradicción entre fuentes oficiales: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:182 dice TMDS_33 y sources/pynq-z2/board-files-A.0/part0_pins.xml:103 dice LVCMOS33"
+      - index: 1
+        pin: J19
+        iostandard: TMDS_33
+        confidence: unknown
+        source: "contradicción entre fuentes oficiales: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:184 dice TMDS_33 y sources/pynq-z2/board-files-A.0/part0_pins.xml:104 dice LVCMOS33"
+      - index: 2
+        pin: H18
+        iostandard: TMDS_33
+        confidence: unknown
+        source: "contradicción entre fuentes oficiales: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:186 dice TMDS_33 y sources/pynq-z2/board-files-A.0/part0_pins.xml:105 dice LVCMOS33"
+  - id: hdmi_tx_d_p
+    kind: video
+    description: HDMI Tx
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI Tx' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 0
+        pin: K17
+        iostandard: TMDS_33
+        confidence: unknown
+        source: "contradicción entre fuentes oficiales: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:183 dice TMDS_33 y sources/pynq-z2/board-files-A.0/part0_pins.xml:100 dice LVCMOS33"
+      - index: 1
+        pin: K19
+        iostandard: TMDS_33
+        confidence: unknown
+        source: "contradicción entre fuentes oficiales: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:185 dice TMDS_33 y sources/pynq-z2/board-files-A.0/part0_pins.xml:101 dice LVCMOS33"
+      - index: 2
+        pin: J18
+        iostandard: TMDS_33
+        confidence: unknown
+        source: "contradicción entre fuentes oficiales: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:187 dice TMDS_33 y sources/pynq-z2/board-files-A.0/part0_pins.xml:102 dice LVCMOS33"
+  - id: hdmi_tx_hpdn
+    kind: video
+    description: HDMI Tx
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI Tx' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: R19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:188
+  - id: crypto_sda
+    kind: other
+    description: Crypto SDA
+    direction:
+      confidence: unknown
+      source: la sección 'Crypto SDA' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: J15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:193
+sources:
+  - file: sources/pynq-z2/PYNQ-Z2_v1.0.xdc
+    url: https://dpoauwgwqsy2x.cloudfront.net/Download/pynq-z2_v1.0.xdc.zip
+    sha256: 07441e999bac956c77e78091c782cade278efc5a78affc51e5b12b4800b1fe73
+    description: XDC master oficial de TUL (PYNQ-Z2 v1.0.xdc dentro del ZIP)
+  - file: sources/pynq-z2/board-files-A.0/board.xml
+    url: https://dpoauwgwqsy2x.cloudfront.net/Download/pynq-z2.zip
+    sha256: a565dcb39737d551cbbbb73c0053b973c40bb3dce2274943370d3032c0fea9ae
+    description: board files oficiales de TUL, revisión A.0 (pynq-z2/A.0/board.xml dentro del ZIP)
+  - file: sources/pynq-z2/board-files-A.0/part0_pins.xml
+    url: https://dpoauwgwqsy2x.cloudfront.net/Download/pynq-z2.zip
+    sha256: 3c809473938e135a925b563b5371c8687ee05c4089376e7318c0c56524cc8a0f
+    description: pinout de los board files de TUL; se usa para cruzar los pines del XDC

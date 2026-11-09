@@ -1,11 +1,15 @@
 package com.vhdllearn.ufbr.cli;
 
+import com.vhdllearn.ufbr.board.BoardRepository;
 import com.vhdllearn.ufbr.tools.ExternalTool;
 import com.vhdllearn.ufbr.tools.ToolInventory;
 import java.io.PrintStream;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * Línea de comandos de UFBR (Universal FPGA Board Recognition).
@@ -25,7 +29,6 @@ public final class UfbrCli {
 
     /** Comandos previstos para v0.1 que todavía no existen, con el hito que los trae. */
     private static final Map<String, String> PENDING = Map.of(
-            "boards", "hito 1",
             "build", "hito 4",
             "detect", "hito 6",
             "program", "hito 6");
@@ -33,11 +36,20 @@ public final class UfbrCli {
     private final PrintStream out;
     private final PrintStream err;
     private final ToolInventory inventory;
+    /** Base de tarjetas según {@code --boards-dir} (vacío = la estándar). */
+    private final Function<Optional<String>, BoardRepository> boards;
 
     public UfbrCli(PrintStream out, PrintStream err, ToolInventory inventory) {
+        this(out, err, inventory, dir -> dir.map(d -> BoardRepository.fromDirectory(Path.of(d)))
+                .orElseGet(BoardRepository::standard));
+    }
+
+    public UfbrCli(PrintStream out, PrintStream err, ToolInventory inventory,
+                   Function<Optional<String>, BoardRepository> boards) {
         this.out = out;
         this.err = err;
         this.inventory = inventory;
+        this.boards = boards;
     }
 
     public static void main(String[] args) {
@@ -61,6 +73,8 @@ public final class UfbrCli {
                 yield EXIT_OK;
             }
             case "doctor" -> doctor(rest);
+            case "boards" -> usage(() -> new BoardsCommand(out, err, boards).run(rest));
+            case "import" -> usage(() -> new ImportCommand(out, err).run(rest));
             default -> {
                 if (PENDING.containsKey(cmd)) {
                     err.println("ufbr: el comando '" + cmd + "' todavía no está implementado ("
@@ -73,6 +87,20 @@ public final class UfbrCli {
         };
     }
 
+    private interface Command {
+        int run() throws Args.UsageException;
+    }
+
+    /** Ejecuta un subcomando convirtiendo los errores de uso en mensaje + código 2. */
+    private int usage(Command c) {
+        try {
+            return c.run();
+        } catch (Args.UsageException ex) {
+            err.println("ufbr: " + ex.getMessage());
+            return EXIT_USAGE;
+        }
+    }
+
     private void printHelp() {
         out.println("""
                 ufbr %s — Universal FPGA Board Recognition
@@ -83,12 +111,19 @@ public final class UfbrCli {
                 Uso: ufbr <comando> [opciones]
 
                 Comandos:
+                  boards [list]          Lista las tarjetas conocidas
+                  boards show <id>       Muestra una tarjeta: FPGA, relojes, recursos y confianza de cada dato
+                  boards check [<id>|<archivo.yaml>...] [--verbose]
+                                         Valida esquema, reglas y citas de las fuentes
+                  import <archivo> --id <id> [--as <ruta-citada>] [--url <url>] [-o <salida.yaml>]
+                                         Genera un borrador de tarjeta desde un XDC master
                   doctor                 Muestra qué herramientas (libres y de fabricante) hay instaladas
                   version                Muestra la versión
                   help                   Muestra esta ayuda
 
+                Opción común: --boards-dir <dir> usa otra base de tarjetas (también UFBR_BOARDS).
+
                 Previstos en v0.1 (aún no disponibles):
-                  boards                 Lista las tarjetas conocidas
                   build <top.vhd> --board <id> [--dry-run] [--program] [--allow-unverified]
                   detect                 Identifica la FPGA conectada y la tarjeta candidata
                   program <bitstream> --board <id>

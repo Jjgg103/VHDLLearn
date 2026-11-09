@@ -47,12 +47,14 @@
             <resource>
                 <directory>src/main/resources</directory>
             </resource>
-            <!-- Base de tarjetas: viaja dentro del jar para que el CLI funcione sin el repositorio -->
+            <!-- Base de tarjetas y sus fuentes citadas: viajan dentro del jar para que el CLI
+                 funcione (y pueda comprobar las citas) sin el repositorio -->
             <resource>
                 <directory>boards</directory>
                 <targetPath>ufbr/boards</targetPath>
                 <includes>
                     <include>*.yaml</include>
+                    <include>sources/**</include>
                 </includes>
             </resource>
         </resources>

@@ -1,0 +1,120 @@
+package com.vhdllearn.ufbr.cli;
+
+import com.vhdllearn.ufbr.tools.ExternalTool;
+import com.vhdllearn.ufbr.tools.ToolInventory;
+import java.io.PrintStream;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Línea de comandos de UFBR (Universal FPGA Board Recognition).
+ *
+ * <p>Se invoca con el script {@code ufbr} o con
+ * {@code java -jar VHDLLearn.jar <comando> ...}. Sin argumentos, el jar abre
+ * la GUI de VHDLLearn; el script muestra esta ayuda.
+ */
+public final class UfbrCli {
+
+    public static final String VERSION = "0.1.0-dev";
+
+    public static final int EXIT_OK = 0;
+    public static final int EXIT_FAILURE = 1;
+    public static final int EXIT_USAGE = 2;
+    public static final int EXIT_NOT_IMPLEMENTED = 3;
+
+    /** Comandos previstos para v0.1 que todavía no existen, con el hito que los trae. */
+    private static final Map<String, String> PENDING = Map.of(
+            "boards", "hito 1",
+            "build", "hito 4",
+            "detect", "hito 6",
+            "program", "hito 6");
+
+    private final PrintStream out;
+    private final PrintStream err;
+    private final ToolInventory inventory;
+
+    public UfbrCli(PrintStream out, PrintStream err, ToolInventory inventory) {
+        this.out = out;
+        this.err = err;
+        this.inventory = inventory;
+    }
+
+    public static void main(String[] args) {
+        System.exit(new UfbrCli(System.out, System.err, new ToolInventory()).run(args));
+    }
+
+    public int run(String[] args) {
+        if (args.length == 0) {
+            printHelp();
+            return EXIT_OK;
+        }
+        String cmd = args[0];
+        List<String> rest = Arrays.asList(args).subList(1, args.length);
+        return switch (cmd) {
+            case "help", "-h", "--help" -> {
+                printHelp();
+                yield EXIT_OK;
+            }
+            case "version", "--version", "-V" -> {
+                out.println("ufbr " + VERSION);
+                yield EXIT_OK;
+            }
+            case "doctor" -> doctor(rest);
+            default -> {
+                if (PENDING.containsKey(cmd)) {
+                    err.println("ufbr: el comando '" + cmd + "' todavía no está implementado ("
+                            + PENDING.get(cmd) + " de v0.1).");
+                    yield EXIT_NOT_IMPLEMENTED;
+                }
+                err.println("ufbr: comando desconocido '" + cmd + "'. Usa 'ufbr help'.");
+                yield EXIT_USAGE;
+            }
+        };
+    }
+
+    private void printHelp() {
+        out.println("""
+                ufbr %s — Universal FPGA Board Recognition
+
+                Escribe VHDL, conecta la tarjeta y programa la FPGA sin crear proyectos,
+                elegir el part ni escribir archivos de restricciones.
+
+                Uso: ufbr <comando> [opciones]
+
+                Comandos:
+                  doctor                 Muestra qué herramientas (libres y de fabricante) hay instaladas
+                  version                Muestra la versión
+                  help                   Muestra esta ayuda
+
+                Previstos en v0.1 (aún no disponibles):
+                  boards                 Lista las tarjetas conocidas
+                  build <top.vhd> --board <id> [--dry-run] [--program] [--allow-unverified]
+                  detect                 Identifica la FPGA conectada y la tarjeta candidata
+                  program <bitstream> --board <id>
+                """.formatted(VERSION).stripTrailing());
+    }
+
+    private int doctor(List<String> args) {
+        if (!args.isEmpty()) {
+            err.println("ufbr doctor: no admite argumentos.");
+            return EXIT_USAGE;
+        }
+        ExternalTool.Role current = null;
+        for (ToolInventory.Status s : inventory.scan()) {
+            if (s.tool().role() != current) {
+                current = s.tool().role();
+                out.println();
+                out.println(current.label + ":");
+            }
+            String state = s.installed()
+                    ? "✔ " + s.version().orElse("instalado") + "  (" + s.path().get() + ")"
+                    : "✘ no encontrado";
+            out.printf("  %-20s %s%n", s.tool().executable(), state);
+        }
+        out.println();
+        out.println("Cada herramienta se puede indicar con -D<nombre>.path=... o con la variable");
+        out.println("de entorno <NOMBRE> (p. ej. GHDL=/opt/ghdl/bin/ghdl) si no está en el PATH.");
+        return EXIT_OK;
+    }
+}

@@ -1,0 +1,702 @@
+% Guía técnica de UFBR (Universal FPGA Board Recognition)
+% Compilar con pdfLaTeX:
+%   pdflatex ufbr_guia_tecnica.tex   (dos veces, para el índice y las referencias)
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{pmboxdraw}   % caracteres de árbol (├──) en los bloques Verbatim
+% Español a partir del archivo de idioma de babel (no requiere babel-spanish).
+\usepackage{babel}
+\babelprovide[import,main,hyphenrules=spanish nohyphenation]{spanish}
+
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{fancyvrb}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
+\usepackage{microtype}
+\DisableLigatures[-]{encoding=T1,family=tt*} % "--boards-dir" no se convierte en "–boards-dir"
+\usepackage[hyphens]{url}
+\usepackage[colorlinks,linkcolor=teal!70!black,urlcolor=teal!70!black]{hyperref}
+\usepackage{fancyhdr}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\emergencystretch}{3em}
+\tolerance=3000
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\headheight}{13pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small UFBR --- Guía técnica}
+\fancyhead[R]{\small\nouppercase{\leftmark}}
+\fancyfoot[C]{\small\thepage}
+
+\definecolor{fondo}{HTML}{F6F8FA}
+\definecolor{clave}{HTML}{8250DF}
+\definecolor{comentario}{HTML}{6A737D}
+\definecolor{cadena}{HTML}{0A6E31}
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{fondo},
+  keywordstyle=\color{clave}\bfseries,
+  commentstyle=\color{comentario}\itshape,
+  stringstyle=\color{cadena},
+  frame=single, rulecolor=\color{black!15},
+  breaklines=true, columns=fullflexible, keepspaces=true,
+  showstringspaces=false, xleftmargin=4pt, xrightmargin=4pt,
+  aboveskip=6pt, belowskip=6pt,
+  literate={-}{{\char45}}1 {á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+           {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
+           {ñ}{{\~n}}1 {Ñ}{{\~N}}1 {ü}{{\"u}}1 {¿}{{?`}}1 {¡}{{!`}}1
+           {→}{{$\rightarrow$}}1 {✔}{{$\checkmark$}}1 {✘}{{$\times$}}1 {·}{{$\cdot$}}1
+           {…}{{\ldots}}1,
+}
+\lstdefinelanguage{yaml}{
+  morecomment=[l]{\#}, morestring=[b]", sensitive=true,
+}
+\lstdefinelanguage{XDC}{
+  morekeywords={set_property,create_clock,get_ports,PACKAGE_PIN,IOSTANDARD},
+  morecomment=[l]{\#}, sensitive=true,
+}
+
+\newcommand{\partible}[1]{\begingroup\def\_{\textunderscore\allowbreak}#1\endgroup}
+\newcommand{\archivo}[1]{\texttt{\partible{#1}}}
+\newcommand{\clase}[1]{\texttt{\textcolor{teal!60!black}{\partible{#1}}}}
+\newcommand{\metodo}[1]{\texttt{\partible{#1}}}
+\newcommand{\lin}[2]{\archivo{#1}\texttt{:#2}}
+\newcommand{\flecha}{$\rightarrow$}
+
+\newtcolorbox{nota}[1][Nota]{colback=teal!4,colframe=teal!50!black,
+  fonttitle=\bfseries\small,title=#1,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt}
+\newtcolorbox{cuidado}[1][Cuidado]{colback=orange!5,colframe=orange!70!black,
+  fonttitle=\bfseries\small,title=#1,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt}
+
+\newenvironment{ficha}{\tabularx{\textwidth}{@{}>{\bfseries}p{2.6cm}X@{}}}{\endtabularx}
+
+\title{\textbf{UFBR}\\[4pt]
+  \large Universal FPGA Board Recognition\\[6pt]
+  \Large Guía técnica del código\\[4pt]
+  \normalsize Arquitectura, modelo de tarjeta, carga y validación, importadores,
+  línea de comandos, pruebas y recetas}
+\author{Estado del código en el commit \texttt{06e75ee} (rama \texttt{ufbr-v0.1}, hitos 0 y 1)}
+\date{}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\begin{nota}[Cómo usar esta guía]
+La guía se lee con el código abierto al lado. Las referencias del tipo
+\lin{SourceCitations.java}{113} indican archivo y línea en el commit \texttt{06e75ee}. Si el
+código cambia, búscalas por el nombre del método.
+\begin{itemize}
+  \item Las secciones~\ref{sec:general} a~\ref{sec:repositorio} dan la visión de conjunto.
+  \item La sección~\ref{sec:modelo} describe el formato de las tarjetas y la regla de
+    confianza, que es el núcleo de la seguridad del hardware.
+  \item La sección~\ref{sec:flujos} sigue, paso a paso, lo que hace el código con cada
+    comando.
+  \item La sección~\ref{sec:clases} describe cada clase. El resto es referencia:
+    configuración, recetas, pruebas y problemas conocidos.
+\end{itemize}
+Los fundamentos (qué son las restricciones de pines, por qué un pin mal puesto daña la
+tarjeta, qué identifica JTAG, cómo es el flujo libre de una FPGA) y el porqué de cada
+decisión están en el \emph{Informe técnico de UFBR}. Lo que falta por hacer está en
+\archivo{docs/PENDIENTE.md}.
+\end{nota}
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Visión general}
+\label{sec:general}
+
+UFBR es la línea de comandos que lleva un diseño VHDL a una tarjeta FPGA real. El usuario
+final escribe solo VHDL, conecta la tarjeta y ejecuta
+
+\begin{lstlisting}
+ufbr build top.vhd --board pynq-z2 --program
+\end{lstlisting}
+
+sin crear proyectos, sin elegir el \emph{part} y sin escribir archivos de restricciones.
+Toda la información de la tarjeta sale de una base propia, \archivo{boards/}, en la que
+cada dato cita el documento y la línea de donde se tomó.
+
+UFBR es un proyecto \textbf{independiente del fabricante}. Vivado, Quartus o Gowin serán
+backends opcionales; el objetivo a largo plazo es un flujo completamente libre:
+GHDL (síntesis de VHDL) \flecha{} yosys \flecha{} nextpnr \flecha{} generador de
+bitstream \flecha{} openFPGALoader.
+
+\subsection{Qué hace hoy (hitos 0 y 1)}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Comando & Qué hace \\
+\midrule
+\texttt{ufbr doctor} & Lista las herramientas instaladas, libres y de fabricante, agrupadas por función \\
+\texttt{ufbr boards} & Lista las tarjetas de la base y cuántos pines son confiables \\
+\texttt{ufbr boards show <id>} & Muestra la FPGA, los relojes, los recursos y la confianza y la fuente de cada dato \\
+\texttt{ufbr boards check} & Valida el esquema, las reglas y que cada cita sea real \\
+\texttt{ufbr import <xdc> --id <id>} & Genera un borrador de tarjeta a partir de un XDC master \\
+\texttt{ufbr version}, \texttt{help} & Versión y ayuda \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Aún no existen \texttt{build}, \texttt{detect} ni \texttt{program}. Responden con el hito
+que los traerá y el código de salida~3.
+
+\subsection{Relación con VHDLLearn}
+
+UFBR vive en el mismo repositorio que VHDLLearn, la GUI para aprender VHDL, porque
+reutiliza su analizador de VHDL y su integración con GHDL. Sin embargo, \textbf{no depende
+de la GUI}: el paquete \archivo{com.vhdllearn.ufbr} solo puede importar \archivo{ufbr},
+\archivo{vhdl}, \archivo{ghdl} y \archivo{util}. Lo vigila \clase{ArchitectureTest}
+(\lin{ArchitectureTest.java}{23}), de modo que UFBR se puede separar en su propio
+repositorio cuando convenga.
+
+El mismo jar sirve para las dos cosas. Sin argumentos abre la GUI; con argumentos pasa al
+CLI (\lin{App.java}{16}).
+
+%======================================================================
+\section{Arquitectura}
+\label{sec:arquitectura}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  caja/.style={draw=teal!60!black,fill=teal!5,rounded corners=2pt,align=center,
+    font=\small,minimum height=8mm,inner sep=4pt},
+  futura/.style={caja,draw=black!40,fill=black!3,dashed,text=black!60},
+  doc/.style={draw=orange!70!black,fill=orange!5,align=center,font=\small,inner sep=4pt},
+  flecha/.style={-{Stealth[length=2.2mm]},thick,black!60}]
+  \node[futura] (fut)    at (0,2)      {hdl \quad mapping \quad backend \quad hw\\(hitos 2 a 6)};
+  \node[caja]   (cli)    at (0,0)      {\textbf{cli}\\UfbrCli, BoardsCommand,\\ImportCommand, Args};
+  \node[doc]    (yaml)   at (-5.2,0)   {\archivo{boards/*.yaml}\\\archivo{boards/sources/}};
+  \node[caja]   (tools)  at (5,0)      {\textbf{tools}\\ToolInventory};
+  \node[caja]   (repo)   at (-4,-2.2)  {\textbf{board}\\BoardRepository};
+  \node[caja]   (imp)    at (1.4,-2.2) {\textbf{importer}\\Importer, XdcImporter,\\PendingImporter};
+  \node[caja]   (util)   at (5,-2.2)   {\textbf{util}\\Executables,\\ProcessRunner};
+  \node[caja]   (loader) at (-4,-4)    {BoardLoader};
+  \node[caja]   (schema) at (-7,-5.8)  {BoardSchema\\+ YamlLines};
+  \node[caja]   (valid)  at (-4,-5.8)  {BoardValidator};
+  \node[caja]   (cit)    at (-1,-5.8)  {SourceCitations};
+  \node[doc]    (json)   at (-7,-7.4)  {\archivo{board.schema.json}};
+  \node[caja]   (model)  at (3,-5.8)   {\textbf{model}\\Board, Fpga, Clock,\\Resource, PinSpec, Fact};
+  \draw[flecha] (cli) -- (repo);
+  \draw[flecha] (cli) -- (imp);
+  \draw[flecha] (cli) -- (tools);
+  \draw[flecha] (tools) -- (util);
+  \draw[flecha] (yaml) -- (repo);
+  \draw[flecha] (repo) -- (loader);
+  \draw[flecha] (loader) -- (schema);
+  \draw[flecha] (loader) -- (valid);
+  \draw[flecha] (loader) -- (cit);
+  \draw[flecha] (json) -- (schema);
+  \draw[flecha] (imp) -- (model);
+  \draw[flecha] (loader.east) to[out=0,in=150] (model.north west);
+  \draw[flecha,dashed,black!40] (cli) -- (fut);
+\end{tikzpicture}
+\caption{Paquetes de UFBR. Las flechas indican «usa». En gris, los módulos de los hitos
+siguientes.}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{model}: registros inmutables que describen una tarjeta. No contienen
+    lógica salvo consultas (\metodo{trusted()}, \metodo{label()}).
+  \item \textbf{board}: convierte un YAML en un \clase{Board} y dice qué está mal. La
+    carga tiene tres pasos (sintaxis, esquema y reglas) más la comprobación de citas.
+  \item \textbf{importer}: convierte documentos de terceros (por ahora, XDC master) en un
+    \clase{Board} borrador.
+  \item \textbf{tools} y \textbf{util}: catálogo de herramientas externas y ejecución de
+    procesos. \clase{GhdlRunner}, de la GUI, también usa \textbf{util}.
+  \item \textbf{cli}: analiza los argumentos, llama a lo anterior e imprime. Ningún otro
+    paquete escribe en la consola.
+\end{itemize}
+
+Por ahora todo es un solo hilo: el CLI ejecuta cada comando de principio a fin. Los
+procesos externos (\texttt{--version} de cada herramienta) se lanzan con
+\clase{ProcessRunner}, que lee su salida en un hilo auxiliar.
+
+%======================================================================
+\section{Estructura del repositorio}
+\label{sec:repositorio}
+
+\begin{Verbatim}[fontsize=\small]
+VHDLLearn/
+├── pom.xml                  dependencias (Jackson YAML, json-schema-validator, JUnit) y shade
+├── ufbr                     script lanzador del CLI
+├── README.md
+├── boards/                  base de tarjetas (se copia dentro del jar como ufbr/boards/)
+│   ├── pynq-z2.yaml
+│   └── sources/             documentos oficiales sin modificar + SOURCES.md
+│       ├── SOURCES.md       URL, fecha y SHA-256 de cada fuente
+│       ├── pynq-z2/PYNQ-Z2_v1.0.xdc
+│       ├── pynq-z2/board-files-A.0/{board.xml, part0_pins.xml}
+│       └── basys3/Basys-3-Master.xdc
+├── docs/                    ARCHITECTURE.md, PENDIENTE.md, guías e informes LaTeX
+└── src/
+    ├── main/java/com/vhdllearn/
+    │   ├── App.java         GUI sin argumentos; CLI de UFBR con argumentos
+    │   ├── util/            Executables, ProcessRunner
+    │   ├── ghdl/ vhdl/ ...  (VHDLLearn)
+    │   └── ufbr/{cli, model, board, importer, tools}
+    ├── main/resources/ufbr/board.schema.json
+    └── test/
+        ├── java/com/vhdllearn/{util, ghdl, ufbr/...}
+        └── resources/ufbr/xdc/pynq_c_sintetico.xdc
+\end{Verbatim}
+
+\begin{cuidado}[Lo que no se debe editar a mano]
+Los archivos de \archivo{boards/sources/} se guardan tal como se descargaron. Si se tocan,
+su SHA-256 deja de coincidir y \texttt{ufbr boards check} da error. Si una fuente se
+actualiza, se descarga de nuevo, se actualizan \archivo{SOURCES.md} y el campo
+\texttt{sha256} del YAML, y se vuelve a importar.
+\end{cuidado}
+
+%======================================================================
+\section{Modelo de tarjeta}
+\label{sec:modelo}
+
+\subsection{El YAML}
+
+Hay un archivo por tarjeta, \archivo{boards/<id>.yaml}, y el nombre del archivo debe
+coincidir con su campo \texttt{id}. Extracto de \archivo{boards/pynq-z2.yaml}:
+
+\begin{lstlisting}[language=yaml]
+schema_version: 1
+id: pynq-z2
+board:
+  name: {value: PYNQ-Z2, confidence: documented, source: sources/pynq-z2/board-files-A.0/board.xml:4}
+  ...
+fpga:
+  family: {value: zynq-7000, confidence: inferred, source: "derivado del part ..."}
+  part:   {value: xc7z020clg400-1, confidence: documented, source: sources/.../board.xml:14}
+clocks:
+  - id: sysclk
+    frequency_hz: {value: 125000000, confidence: documented, source: sources/pynq-z2/PYNQ-Z2_v1.0.xdc:9}
+    pin: {pin: H16, iostandard: LVCMOS33, confidence: documented, source: sources/.../PYNQ-Z2_v1.0.xdc:8}
+resources:
+  - id: led
+    kind: led
+    description: LEDs
+    direction:    {value: output, confidence: documented, source: sources/.../PYNQ-Z2_v1.0.xdc:25}
+    active_level: {confidence: unknown, source: el XDC no lo indica}
+    pull:         {confidence: unknown, source: el XDC no lo indica}
+    pins:
+      - {index: 0, pin: R14, iostandard: LVCMOS33, confidence: documented, source: ...xdc:27}
+sources:
+  - {file: sources/pynq-z2/PYNQ-Z2_v1.0.xdc, url: https://..., sha256: 07441e99...}
+\end{lstlisting}
+
+(El archivo real se escribe en forma de bloque, una propiedad por línea, porque así lo
+emite Jackson. Arriba se compacta para que quepa.)
+
+\begin{itemize}
+  \item \clase{Fact<T>}: valor, \texttt{confidence} y \texttt{source}. Lo usan todos los
+    datos escalares: nombre, part, frecuencia, dirección, polaridad, pull.
+  \item \clase{PinSpec}: \texttt{pin} y \texttt{iostandard} comparten una sola
+    \texttt{confidence} y una sola \texttt{source}, porque siempre salen de la misma línea.
+  \item \clase{Resource}: si sus pines llevan \texttt{index} es un vector (el bit~$i$ del
+    puerto VHDL va al pin con \texttt{index:~$i$}); si llevan \texttt{signal}, es
+    compuesto (\texttt{led4.r}, \texttt{led4.g}, \texttt{led4.b}); si no llevan ninguno,
+    es de un solo bit.
+  \item \texttt{kind}: \texttt{led}, \texttt{rgb\_led}, \texttt{button}, \texttt{switch},
+    \texttt{seven\_segment}, \texttt{uart}, \texttt{pmod}, \texttt{gpio}, \texttt{i2c},
+    \texttt{spi}, \texttt{audio}, \texttt{video}, \texttt{other}. Servirá para el mapeo
+    por convención de nombres del hito~3.
+\end{itemize}
+
+\subsection{Neutralidad}
+
+En el modelo no hay ningún concepto de Vivado. \texttt{part} es el identificador que da el
+fabricante del chip (\texttt{xc7z020clg400-1}, \texttt{iCE40UP5K-SG48}), y cada backend lo
+traducirá a lo que pida su herramienta. Los estándares eléctricos se guardan tal como los
+escribe el documento (\texttt{LVCMOS33}, \texttt{TMDS\_33}). Validarlos para una
+herramienta concreta es trabajo del backend.
+
+\subsection{Confianza y regla de seguridad}
+\label{sec:confianza}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}llX@{}}
+\toprule
+\texttt{confidence} & ¿Permite construir? & Significa \\
+\midrule
+\texttt{verified} & sí & Comprobado en la tarjeta real \\
+\texttt{documented} & sí & Literal en un documento, citado como \texttt{archivo:línea} \\
+\texttt{inferred} & con \texttt{--allow-unverified} & Deducido; \texttt{source} explica cómo \\
+\texttt{unknown} & con \texttt{--allow-unverified} & No se sabe; sin valor \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\clase{Confidence.trusted()} (\lin{Confidence.java}{24}) es la frontera, y
+\clase{PinSpec.trusted()} (\lin{PinSpec.java}{24}) exige además que el pin y el estándar
+no estén vacíos.
+
+La regla bloqueará, en el hito~3, \textbf{los datos que llegan al hardware o a las
+restricciones}: el \texttt{part}, el pin y el estándar de cada puerto usado, la dirección
+del recurso y la frecuencia de cada reloj usado. La polaridad, el pull, la familia y los
+nombres son informativos: se muestran con su confianza, pero no bloquean, porque en v0.1
+no se genera nada con ellos.
+
+\subsection{El esquema formal}
+
+\archivo{src/main/resources/ufbr/board.schema.json} (JSON Schema 2020-12) impone la forma
+y estas reglas:
+
+\begin{itemize}
+  \item \texttt{fact\_rules} (\lin{board.schema.json}{88}): si \texttt{confidence} es
+    \texttt{unknown}, el valor debe faltar o ser \texttt{null}. Si no, el valor y la
+    fuente son obligatorios.
+  \item \texttt{pin} (\lin{board.schema.json}{145}): un pin \texttt{verified} o
+    \texttt{documented} exige \texttt{pin}, \texttt{iostandard} y \texttt{source}. No
+    puede tener \texttt{index} y \texttt{signal} a la vez.
+  \item Los identificadores van en minúsculas (\verb|^[a-z][a-z0-9_-]*$|). No se admiten
+    campos desconocidos (\texttt{additionalProperties: false} y
+    \texttt{unevaluatedProperties: false}).
+  \item \texttt{schema\_version} tiene que valer~1. Un cambio incompatible del formato
+    sube este número.
+\end{itemize}
+
+%======================================================================
+\section{Recorridos por el código}
+\label{sec:flujos}
+
+\subsection{Arranque}
+
+\begin{enumerate}
+  \item El script \archivo{ufbr} ejecuta
+\begin{lstlisting}
+java -cp target/VHDLLearn-1.0-SNAPSHOT.jar com.vhdllearn.ufbr.cli.UfbrCli <args>
+\end{lstlisting}
+    Con \texttt{java -jar ... <comando>}, \clase{App.main} ve argumentos
+    (\lin{App.java}{16}) y llama a \metodo{UfbrCli.main}.
+  \item \metodo{UfbrCli.run} (\lin{UfbrCli.java}{59}) elige el comando con un
+    \texttt{switch}. \texttt{boards} e \texttt{import} se ejecutan dentro de
+    \metodo{usage} (\lin{UfbrCli.java}{95}), que convierte una
+    \clase{Args.UsageException} en mensaje y código~2.
+  \item La base de tarjetas se elige así: \texttt{--boards-dir}, luego
+    \texttt{-Dufbr.boards} o la variable \texttt{UFBR\_BOARDS}, y si no, la copia incluida
+    en el jar (\lin{BoardRepository.java}{48}).
+\end{enumerate}
+
+\subsection{\texttt{ufbr boards check}}
+
+\begin{enumerate}
+  \item \metodo{BoardsCommand.check} (\lin{BoardsCommand.java}{128}) obtiene las entradas.
+    Sin argumentos usa todas las de la base; con argumentos, un id o la ruta de un
+    \texttt{.yaml}.
+  \item \metodo{BoardRepository.load} (\lin{BoardRepository.java}{119}) lee el archivo y
+    llama a \metodo{BoardLoader.parse} pasándole \metodo{readSource}
+    (\lin{BoardRepository.java}{136}). Ese lector solo deja leer archivos dentro de la
+    raíz de la base. Después comprueba que el \texttt{id} coincida con el nombre del
+    archivo.
+  \item \metodo{BoardLoader.parse} (\lin{BoardLoader.java}{38}) hace cuatro pasos:
+    \begin{enumerate}
+      \item Sintaxis YAML con Jackson. Si falla, el error lleva la línea que da el
+        analizador.
+      \item Esquema (\lin{BoardLoader.java}{54}). \clase{YamlLines} traduce el JSON Pointer
+        de cada error (\texttt{/fpga/part}) a una línea del archivo. Si hay errores de
+        esquema, se para aquí, porque no se puede construir el modelo.
+      \item Conversión a registros y reglas semánticas con \clase{BoardValidator}
+        (\lin{BoardLoader.java}{67}).
+      \item Citas con \clase{SourceCitations} (\lin{BoardLoader.java}{69}), si se le dio
+        un lector de fuentes.
+    \end{enumerate}
+  \item El comando imprime $\checkmark$ o $\times$, los errores y los avisos. Las notas
+    (pines compartidos) solo se muestran con \texttt{--verbose}. Sale con~1 si alguna
+    tarjeta tiene errores.
+\end{enumerate}
+
+\subsection{Comprobación de citas}
+
+\metodo{SourceCitations.run} (\lin{SourceCitations.java}{57}):
+
+\begin{enumerate}
+  \item Para cada documento de \texttt{sources}, comprueba que exista y que su SHA-256
+    coincida.
+  \item Para cada dato confiable, \metodo{cited} (\lin{SourceCitations.java}{160}) exige
+    la forma \texttt{archivo:línea[,línea]} (\lin{SourceCitations.java}{34}), que el
+    archivo esté declarado y que la línea exista. Devuelve el texto de esas líneas. Una
+    cita de otra forma (\texttt{Manual p.~12}) es solo un aviso, porque no se puede
+    comprobar automáticamente.
+  \item Comprueba el contenido:
+    \begin{itemize}
+      \item \metodo{pin} (\lin{SourceCitations.java}{113}): la línea contiene el pin y el
+        estándar como \emph{palabras completas} (\lin{SourceCitations.java}{198}). Así,
+        \texttt{3} no coincide dentro de \texttt{35} ni de \texttt{LVCMOS33}.
+      \item \metodo{frequency} (\lin{SourceCitations.java}{132}): un
+        \texttt{-period}~$T$ con $|10^9/T - f| \le 10^{-4} f$
+        (\lin{SourceCitations.java}{147}), o un atributo \texttt{frequency value="f"}.
+      \item Datos de texto (\texttt{part}, \texttt{vendor}, \texttt{device}...): la línea
+        contiene el valor, sin distinguir mayúsculas.
+      \item Dirección, polaridad y pull: solo que la cita exista, porque su valor no
+        aparece literalmente (se cita el encabezado de sección).
+    \end{itemize}
+\end{enumerate}
+
+\subsection{\texttt{ufbr import}}
+
+\begin{enumerate}
+  \item \metodo{ImportCommand.run} (\lin{ImportCommand.java}{30}) elige el importador
+    con \texttt{--importer} o por el archivo (\clase{Importers.forFile}). Si es un stub,
+    sale con~3.
+  \item \metodo{XdcImporter.importFrom} (\lin{XdcImporter.java}{361}) recorre las líneas.
+    \metodo{line} (\lin{XdcImporter.java}{119}) quita los \texttt{\#} iniciales; si queda
+    \texttt{set\_property} o \texttt{create\_clock}, llama a \metodo{constraint}
+    (\lin{XdcImporter.java}{143}). Si no, decide si la línea es un encabezado de sección
+    (patrón de \lin{XdcImporter.java}{55}).
+  \item \metodo{constraint} reconoce tres formas: \texttt{-dict \{...\}}
+    (\lin{XdcImporter.java}{49}), \texttt{create\_clock -period} y una propiedad por línea.
+    \metodo{property} (\lin{XdcImporter.java}{207}) guarda \texttt{PACKAGE\_PIN} e
+    \texttt{IOSTANDARD}. Un valor con \texttt{???} deja el dato vacío y añade un aviso
+    con la línea.
+  \item \metodo{build} (\lin{XdcImporter.java}{236}) separa los relojes (puertos con
+    \texttt{create\_clock}) y agrupa el resto (\lin{XdcImporter.java}{251}):
+    \texttt{x[i]} forma el vector \texttt{x}; \texttt{x\_r}, \texttt{x\_g} y \texttt{x\_b}
+    dentro de una sección RGB forman el compuesto \texttt{x}; cualquier otro escalar es su
+    propio recurso. Si un escalar choca con un vector del mismo nombre, se renombra a
+    \texttt{<id>\_scalar}.
+  \item \metodo{resource} (\lin{XdcImporter.java}{294}) obtiene la clase del encabezado
+    con \metodo{kindOf} (\lin{XdcImporter.java}{374}) y la dirección con
+    \metodo{defaultDirection} (\lin{XdcImporter.java}{419}), citando la línea del
+    encabezado. La polaridad y el pull quedan \texttt{unknown}.
+  \item El CLI escribe el YAML (con un comentario de cabecera) en la salida estándar o en
+    \texttt{-o}, y los avisos en la salida de error. Sale con~1 si hubo algún error (una
+    línea que no se pudo atribuir); el borrador se escribe igual.
+\end{enumerate}
+
+\subsection{\texttt{ufbr doctor}}
+
+\metodo{ToolInventory.scan} (\lin{ToolInventory.java}{42}) recorre
+\clase{ExternalTool.CATALOG} (\lin{ExternalTool.java}{33}), busca cada ejecutable con
+\clase{Executables} y, si lo encuentra, ejecuta sus argumentos de versión con 30~s de
+límite y se queda con la primera línea. \metodo{UfbrCli.doctor}
+(\lin{UfbrCli.java}{133}) imprime la lista agrupada por función. Las suites de los
+fabricantes aparecen como «Suite del fabricante (opcional)».
+
+%======================================================================
+\section{Clases}
+\label{sec:clases}
+
+\subsection{\clase{UfbrCli} y \clase{Args}}
+\begin{ficha}
+Rol & Punto de entrada del CLI. Decide el comando, define los códigos de salida y la ayuda. \\
+Estado & \texttt{out}, \texttt{err}, \texttt{ToolInventory} y la fábrica de \clase{BoardRepository}, todo inyectable para las pruebas. \\
+Métodos & \metodo{run(String[])}, \metodo{doctor}, \metodo{usage}, \metodo{printHelp}. \\
+Salida & 0 bien, 1 fallo, 2 error de uso, 3 no implementado. \\
+\clase{Args} & \metodo{parse} (\lin{Args.java}{35}): posicionales, \texttt{--op valor}, \texttt{--op=valor} y banderas. Rechaza opciones desconocidas o repetidas. \\
+\end{ficha}
+
+\subsection{\clase{BoardsCommand} e \clase{ImportCommand}}
+\begin{ficha}
+Rol & Subcomandos \texttt{boards} (\texttt{list}, \texttt{show}, \texttt{check}) e \texttt{import}. \\
+Comunica & \clase{BoardRepository}, \clase{Importers}, \clase{BoardYaml}. Solo imprimen; no validan por su cuenta. \\
+\end{ficha}
+
+\subsection{Modelo: \clase{Board}, \clase{Fpga}, \clase{Clock}, \clase{Resource}, \clase{PinSpec}, \clase{Fact}, \clase{Confidence}, \clase{Enums}}
+\begin{ficha}
+Rol & Registros Java inmutables, que Jackson lee y escribe directamente. \\
+Detalles & Los enumerados se escriben en minúsculas (\texttt{@JsonValue}). \texttt{ioStandard} se serializa como \texttt{iostandard}, y \texttt{pkg} como \texttt{package}. \metodo{Resource.isVector} y \metodo{width} llevan \texttt{@JsonIgnore}: sin eso, Jackson los escribiría como campos. \\
+Consultas & \metodo{Board.resource(id)}, \metodo{clock(id)}, \metodo{allPins()}; \metodo{PinSpec.label} da \texttt{led[2]}, \texttt{led4.r} o \texttt{sysclk}. \\
+\end{ficha}
+
+\subsection{\clase{BoardLoader}, \clase{BoardYaml}, \clase{BoardSchema} y \clase{YamlLines}}
+\begin{ficha}
+Rol & Leer y validar. \clase{BoardLoader.Result} contiene la tarjeta (si se pudo construir) y todos los \clase{Problem}. \\
+\clase{BoardYaml} & \texttt{YAMLMapper} único (\lin{BoardYaml.java}{15}): \texttt{snake\_case}, omite los \texttt{null}, entrecomilla números escritos como texto (\texttt{"1.0"}, \texttt{"-1"}) y rechaza campos desconocidos. \\
+\clase{BoardSchema} & Carga el esquema una vez (\lin{BoardSchema.java}{26}) con rutas JSON Pointer. \metodo{validate} (\lin{BoardSchema.java}{41}) ordena y quita los mensajes repetidos. \\
+\clase{YamlLines} & \metodo{index} (\lin{YamlLines.java}{20}) recorre los tokens y anota la línea de cada puntero. \metodo{lineOf} (\lin{YamlLines.java}{46}) sube a los nodos padres si un puntero no tiene línea. \\
+\end{ficha}
+
+\subsection{\clase{BoardValidator}}
+\begin{ficha}
+Rol & Reglas que JSON Schema no puede expresar (\lin{BoardValidator.java}{25}). \\
+Reglas & Ids únicos entre relojes y recursos. Forma del recurso (\lin{BoardValidator.java}{62}): índices 0..$n-1$ sin huecos ni repetidos, señales únicas, sin mezclar formas. Un pin físico con dos estándares distintos es un error; un pin compartido sin contradicción es una nota (\lin{BoardValidator.java}{99}). \\
+\end{ficha}
+
+\subsection{\clase{SourceCitations}}
+\begin{ficha}
+Rol & Comprueba que cada cita es real (ver sección~\ref{sec:flujos}). \\
+Entrada & Un \texttt{Function<String, Optional<byte[]>>} que lee fuentes relativas a \archivo{boards/}. Esto permite leer de disco, del jar o de memoria en las pruebas. \\
+Extra & \metodo{sha256} es público; lo usan el importador y las pruebas. \\
+\end{ficha}
+
+\subsection{\clase{BoardRepository}}
+\begin{ficha}
+Rol & Abre una base de tarjetas: un directorio con \texttt{<id>.yaml} y \archivo{sources/}. \\
+Origen & \metodo{fromDirectory}, \metodo{standard}, \metodo{bundled} (\lin{BoardRepository.java}{57}). Para la base del jar se abre un \texttt{FileSystem} sobre el propio jar, así que se recorre como un directorio normal. \\
+Seguridad & \metodo{readSource} normaliza la ruta y no permite salir de la raíz (\texttt{../}). \\
+\end{ficha}
+
+\subsection{\clase{Importer}, \clase{Importers}, \clase{PendingImporter}}
+\begin{ficha}
+Rol & Interfaz común de importación (\lin{Importer.java}{18}): \metodo{id}, \metodo{description}, \metodo{accepts}, \metodo{available}, \metodo{importFrom(Request)} \flecha{} \texttt{Result(Board, issues)}. \\
+\clase{Request} & \texttt{file}, \texttt{boardId}, \texttt{citeAs} (cómo se citará el archivo en \texttt{source}, relativo a \archivo{boards/}) y \texttt{url}. \\
+Stubs & \texttt{pdf}, \texttt{vivado-board}, \texttt{litex} (\lin{PendingImporter.java}{14}). Devuelven \texttt{available() = false} y lanzan \texttt{UnsupportedOperationException}. \\
+Registro & \clase{Importers.ALL} (\lin{Importers.java}{10}); \metodo{forFile} devuelve el primero que acepta el archivo. \\
+\end{ficha}
+
+\subsection{\clase{XdcImporter}}
+\begin{ficha}
+Rol & XDC master estilo Digilent/TUL \flecha{} \clase{Board} borrador. \\
+Estado & Un objeto \clase{Run} por importación: puertos encontrados (en orden), relojes, sección actual, si se está dentro de una nota y los avisos. \\
+Decisiones & Los comentarios de cada línea (\texttt{\#IO\_L..}, \texttt{Sch=..}) no se usan, porque hay archivos oficiales en los que están mal. Las propiedades distintas de pin y estándar (\texttt{PULLUP}, \texttt{DRIVE}) generan una nota y no se importan en v0.1. \texttt{\#\#NOTE...} y sus líneas de continuación no abren sección; una línea en blanco cierra la nota. \\
+\end{ficha}
+
+\subsection{\clase{ExternalTool}, \clase{ToolInventory}, \clase{Executables}, \clase{ProcessRunner}}
+\begin{ficha}
+\clase{ExternalTool} & Catálogo neutral: ejecutable, función (\texttt{HDL\_FRONTEND}, \texttt{SYNTHESIS}, \texttt{PLACE\_AND\_ROUTE}, \texttt{BITSTREAM}, \texttt{PROGRAMMER}, \texttt{VENDOR\_SUITE}), argumentos de versión y descripción. \\
+\clase{Executables} & \metodo{find} (\lin{Executables.java}{31}): \texttt{-D<nombre>.path}, la variable \texttt{<NOMBRE>} (guiones como \texttt{\_}) y luego el \texttt{PATH}. \\
+\clase{ProcessRunner} & \metodo{run} (\lin{ProcessRunner.java}{42}): mezcla stdout y stderr, guarda como máximo 200\,000 caracteres, impone un tiempo límite y mata a los procesos hijos. Salió de \clase{GhdlRunner}, que ahora lo usa (\lin{GhdlRunner.java}{208}). \\
+\end{ficha}
+
+%======================================================================
+\section{Configuración y ejecución}
+\label{sec:config}
+
+\begin{lstlisting}
+mvn package                     # compila, ejecuta las pruebas y genera el jar con dependencias
+./ufbr help
+./ufbr boards --boards-dir boards   # usa el directorio del repositorio en vez de la copia del jar
+UFBR_BOARDS=/otra/base ./ufbr boards
+GHDL=/opt/ghdl/bin/ghdl ./ufbr doctor
+\end{lstlisting}
+
+\begin{nota}[La copia del jar]
+Sin \texttt{--boards-dir}, el CLI usa la copia de \archivo{boards/} que \texttt{mvn
+package} metió en el jar. Después de editar un YAML, o se vuelve a compilar o se usa
+\texttt{--boards-dir boards}. El test \metodo{laBaseIncluidaEnElClasspathEsLaMisma}
+comprueba que las dos coinciden.
+\end{nota}
+
+Dependencias (todas en Maven Central): \texttt{jackson-dataformat-yaml} 2.18.3,
+\texttt{json-schema-validator} 1.5.9 (la línea~1.x, que usa Jackson~2; la~3.x ya usa
+Jackson~3), \texttt{slf4j-nop} 2.0.17 (para que el validador no imprima avisos de
+registro) y \texttt{junit-jupiter} 5.14.3 para las pruebas. El jar con dependencias pesa
+3,7~MB (el original, 0,26~MB).
+
+%======================================================================
+\section{Recetas}
+\label{sec:recetas}
+
+\subsection{Agregar una tarjeta}
+\begin{enumerate}
+  \item Descarga los documentos oficiales a \archivo{boards/sources/<id>/} sin
+    modificarlos. Anota la URL, la fecha y el SHA-256 (\texttt{sha256sum}) en
+    \archivo{SOURCES.md}.
+  \item Importa el XDC:
+\begin{lstlisting}
+./ufbr import boards/sources/<id>/<archivo>.xdc --id <id> \
+    --as sources/<id>/<archivo>.xdc --url <url> -o boards/<id>.yaml
+\end{lstlisting}
+  \item Completa \texttt{board} y \texttt{fpga} citando la línea exacta del documento
+    que los contiene. Lo que no esté documentado queda \texttt{unknown}, o
+    \texttt{inferred} con la explicación.
+  \item Declara en \texttt{sources} cada documento citado, con su \texttt{sha256}.
+  \item Si hay un segundo documento independiente, crúzalo y rebaja a \texttt{unknown}
+    lo que se contradiga, citando ambas líneas (ver \archivo{PynqZ2BoardTest}).
+  \item Ejecuta \texttt{./ufbr boards check <id> --boards-dir boards} y añade un test
+    con su golden contra el importador (\lin{PynqZ2BoardTest.java}{104}).
+\end{enumerate}
+
+\begin{cuidado}[Nunca de memoria]
+Un pin sin documento que lo respalde se deja \texttt{unknown}. El verificador de citas
+existe precisamente para que un pin escrito de memoria no pase.
+\end{cuidado}
+
+\subsection{Agregar un importador}
+\begin{enumerate}
+  \item Implementa \clase{Importer} en \archivo{ufbr/importer/}. Cada dato extraído
+    lleva \texttt{confidence} y \texttt{source}; lo demás queda \texttt{unknown}. Devuelve
+    los avisos con la ubicación en el documento.
+  \item Regístralo en \clase{Importers.ALL}, antes que el stub que reemplaza, y quita el
+    stub.
+  \item Pruebas: un documento real de \archivo{boards/sources/} y un caso con datos que
+    faltan.
+\end{enumerate}
+El modelo no cambia. Si un formato necesita citar algo que no sea una línea (una página de
+PDF), habrá que ampliar \clase{SourceCitations} con esa forma de cita.
+
+\subsection{Agregar una herramienta a \texttt{doctor}}
+Añade una entrada a \clase{ExternalTool.CATALOG} con su función y sus argumentos de
+versión, o una lista vacía si no tiene. No hay que tocar nada más.
+
+\subsection{Agregar una clase de recurso}
+Añade el valor a \clase{Enums.ResourceKind}, al \texttt{enum} de \texttt{kind} en el
+esquema y, si el importador debe reconocerlo, a \metodo{XdcImporter.kindOf} y
+\metodo{defaultDirection}.
+
+\subsection{Cambiar el formato del YAML}
+Si el cambio es compatible (un campo opcional nuevo), modifica el esquema y el registro.
+Si no lo es, sube \texttt{schema\_version} y \clase{Board.SCHEMA\_VERSION} y migra los
+YAML de \archivo{boards/}.
+
+%======================================================================
+\section{Pruebas}
+\label{sec:pruebas}
+
+\texttt{mvn package} ejecuta 68 pruebas en unos 4~s. Ninguna necesita Vivado ni ninguna
+herramienta externa, salvo \clase{GhdlRunnerTest}, que se omite si no hay GHDL.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}lrX@{}}
+\toprule
+Clase & N.º & Qué comprueba \\
+\midrule
+\clase{BoardLoaderTest} & 15 & Esquema y reglas sobre una tarjeta mínima: falta de fuente, \texttt{unknown} con valor, pin sin estándar, campos extra, índices, ids repetidos, estándares en conflicto, línea del error \\
+\clase{SourceCitationsTest} & 9 & Pin o estándar que no está en la línea citada, subcadenas, frecuencia contra el periodo, SHA-256, archivo no declarado, línea inexistente, cita no comprobable \\
+\clase{XdcImporterTest} & 12 & XDC oficial de PYNQ-Z2 (reloj, LEDs, RGB, choque \texttt{a}/\texttt{a[]}); Basys~3 (formato sin llaves, notas de varias líneas); fixture con \texttt{<???>} (cada marca da \texttt{unknown} y un aviso con su línea); CRLF; stubs \\
+\clase{PynqZ2BoardTest} & 6 & Tarjeta real: sin avisos, datos principales, polaridad no inventada, cruce con \texttt{part0\_pins.xml}, golden contra el importador, copia del jar \\
+\clase{UfbrCliTest} & 15 & Ayuda, versión, códigos de salida, \texttt{doctor} con un localizador falso, \texttt{boards}, \texttt{check} de un YAML manipulado, \texttt{import} \\
+\clase{ArchitectureTest} & 1 & \texttt{ufbr} no importa la GUI \\
+\clase{ExecutablesTest}, \clase{ProcessRunnerTest} & 7 & Búsqueda por prioridad, tiempo límite, truncado de la salida \\
+\clase{GhdlRunnerTest} & 3 & El refactor no cambió el comportamiento de GHDL en la GUI \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{nota}[El fixture del curso]
+\archivo{src/test/resources/ufbr/xdc/pynq\_c\_sintetico.xdc} es \textbf{sintético}: imita
+el formato del \texttt{pynq\_c.xdc} del curso, que no estaba disponible, usando pines
+copiados del XDC oficial y algunas marcas \texttt{<???>}. Cuando llegue el archivo real,
+hay que añadirlo como segundo fixture.
+\end{nota}
+
+%======================================================================
+\section{Problemas conocidos}
+\label{sec:problemas}
+
+\begin{itemize}
+  \item \textbf{HDMI Tx de PYNQ-Z2}: las dos fuentes oficiales se contradicen
+    (\texttt{TMDS\_33} contra \texttt{LVCMOS33}). Los 8 pines están \texttt{unknown}.
+  \item \textbf{Recursos de un pin}: el audio, el conector de Raspberry Pi y parte de
+    HDMI quedan como un recurso por puerto escalar (79 recursos en total). Es correcto
+    pero verboso; se podrán agrupar.
+  \item \textbf{Frecuencias que no son números redondos}: el importador calcula
+    $\mathrm{round}(10^9/T)$. Un periodo de 83,333~ns da 12\,000\,048~Hz, no 12~MHz.
+  \item \textbf{\texttt{PULLUP} y \texttt{DRIVE}}: no se importan (generan una nota).
+    Basys~3 los usa en PS/2.
+  \item \textbf{Mensajes del esquema en inglés}: vienen del validador; UFBR añade el
+    archivo y la línea.
+  \item \textbf{Carga de unos 0,45~s}: casi todo es arrancar la JVM y cargar Jackson y el
+    esquema (ver el informe).
+\end{itemize}
+
+\end{document}

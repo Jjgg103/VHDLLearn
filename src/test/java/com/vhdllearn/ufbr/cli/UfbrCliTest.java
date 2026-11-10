@@ -1,6 +1,7 @@
 package com.vhdllearn.ufbr.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vhdllearn.ufbr.tools.ToolInventory;
@@ -140,6 +141,55 @@ class UfbrCliTest {
     void importDeFormatoPendiente(@TempDir Path tmp) throws IOException {
         Path pdf = Files.writeString(tmp.resolve("manual.pdf"), "%PDF");
         assertEquals(UfbrCli.EXIT_NOT_IMPLEMENTED, run("import", pdf.toString(), "--id", "x"));
+    }
+
+    @Test
+    void mapAsignaPines(@TempDir Path tmp) throws IOException {
+        Path f = tmp.resolve("top.vhd");
+        Files.writeString(f, """
+                library ieee; use ieee.std_logic_1164.all;
+                entity top is
+                  port (clk : in std_logic;
+                        led : out std_logic_vector(1 downto 0);
+                        r   : out std_logic);  -- ufbr: resource=led4.r
+                end;
+                """);
+        assertEquals(UfbrCli.EXIT_OK, run("map", f.toString(), "--board", "pynq-z2", "--no-ghdl",
+                "--boards-dir", "boards"), err());
+        assertTrue(out().matches("(?s).*clk\\s+in\\s+→ sysclk\\s+\\S+\\s+LVCMOS33\\s+documented.*"), out());
+        assertTrue(out().contains("anotación (línea 5)"), out());
+        assertTrue(out().contains("Reloj sysclk: 125 MHz"), out());
+        assertTrue(err().contains("✔ 4 bit(s) asignados a pines de pynq-z2"), err());
+    }
+
+    @Test
+    void mapFallaSinImprimirTablaParcial(@TempDir Path tmp) throws IOException {
+        Path f = tmp.resolve("top.vhd");
+        Files.writeString(f, "entity top is port (btn : out bit_vector(3 downto 0)); end;\n");
+        assertEquals(UfbrCli.EXIT_FAILURE, run("map", f.toString(), "--board", "pynq-z2", "--no-ghdl",
+                "--boards-dir", "boards"));
+        assertFalse(out().contains("BIT"), out());
+        assertTrue(err().contains(f + ":1: error: 'btn' es una salida"), err());
+    }
+
+    @Test
+    void mapAvisaDeDatosNoVerificados(@TempDir Path tmp) throws IOException {
+        Path f = tmp.resolve("top.vhd");
+        Files.writeString(f, "entity top is port (t : out bit -- ufbr: resource=hdmi_tx_clk_p\n); end;\n");
+        assertEquals(UfbrCli.EXIT_FAILURE, run("map", f.toString(), "-b", "pynq-z2", "--no-ghdl",
+                "--boards-dir", "boards"));
+        assertEquals(UfbrCli.EXIT_OK, run("map", f.toString(), "-b", "pynq-z2", "--no-ghdl",
+                "--boards-dir", "boards", "--allow-unverified"));
+        assertTrue(err().contains("ATENCIÓN"), err());
+    }
+
+    @Test
+    void mapErroresDeUso(@TempDir Path tmp) throws IOException {
+        Path f = tmp.resolve("top.vhd");
+        Files.writeString(f, "entity top is port (led : out bit); end;\n");
+        assertEquals(UfbrCli.EXIT_USAGE, run("map", f.toString()));
+        assertEquals(UfbrCli.EXIT_FAILURE, run("map", f.toString(), "--board", "no-existe", "--boards-dir", "boards"));
+        assertTrue(err().contains("no existe la tarjeta 'no-existe'"), err());
     }
 
     @Test

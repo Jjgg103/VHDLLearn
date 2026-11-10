@@ -26,9 +26,10 @@ Todo vive en `com.vhdllearn.ufbr`, dentro del repositorio de VHDLLearn, pero
 | `ufbr.importer` | `Importer` (interfaz), `XdcImporter`, stubs `PendingImporter` (PDF, board files de Vivado, LiteX) |
 | `ufbr.tools` | Catálogo neutral de herramientas externas e inventario (`ufbr doctor`) |
 | `ufbr.hdl` | `HdlAnalyzer` (VHDL → `TopLevel`: entidad superior, genéricos y puertos con dirección y ancho; valida con GHDL si está) |
-| `ufbr.cli` | `UfbrCli` y subcomandos (`boards`, `import`, `ports`, `doctor`) |
+| `ufbr.mapping` | `Annotation` (comentarios `-- ufbr:`), `Mapper` (convenciones, reglas de dirección, confianza y pines compartidos) y `Mapping` (un `Assignment` por bit) |
+| `ufbr.cli` | `UfbrCli` y subcomandos (`boards`, `import`, `ports`, `map`, `doctor`) |
 | `util` | `Executables` (buscar programas) y `ProcessRunner` (ejecutar con tiempo límite); los comparte `ghdl.GhdlRunner` |
-| *(pendiente)* `ufbr.mapping`, `ufbr.backend`, `ufbr.hw` | Mapeo, backends, detección y programación |
+| *(pendiente)* `ufbr.backend`, `ufbr.hw` | Backends, detección y programación |
 
 ## Modelo de datos
 
@@ -139,6 +140,52 @@ de XDC, PCF y LPF, y la que produce `yosys -m ghdl`; ojo, `ghdl --synth
 --out=verilog` en cambio convierte el vector de 1 bit en escalar.
 
 `ufbr ports <top.vhd> [--no-ghdl]` muestra el resultado.
+
+## Mapeo (`ufbr.mapping`)
+
+`Mapper.map(top, board, anotaciones, "top.vhd", options)` decide el pin de cada
+bit. **Mandan las anotaciones**:
+
+```vhdl
+-- ufbr: port=leds resource=led          -- puerto entero a un recurso
+-- ufbr: port=rgb(2) resource=led5.r     -- un bit a una señal de un recurso compuesto
+rojo : out std_logic;  -- ufbr: resource=led4.r   (sin port=: el puerto de esa línea)
+```
+
+`resource` puede ser `id` (recurso o reloj), `id[i]` o `id.señal`. **No existe
+`pin=`**: los pines solo salen de la tarjeta, citada y comprobada.
+
+Sin anotación, por convención y en este orden:
+
+1. nombre igual a un reloj o recurso (`sysclk`, `led`, `sw`, `btn`, `ja`);
+2. `clk`, `clock`, `sys_clk`, `clk_i`... si la tarjeta tiene **un solo** reloj;
+3. `leds`, `switches`, `buttons`... si hay **un solo** recurso de ese `kind`;
+4. `led0`/`led_0` → `led[0]` (solo `led`, `switch`, `button`: en un Pmod, `ja1`
+   sería ambiguo con la numeración física JA1..JA10);
+5. `led4_r` → `led4.r` en un recurso compuesto.
+
+Si hay varios candidatos no se elige: es un error que pide anotar.
+
+Reglas:
+
+- **Índices**: el bit *i* del puerto va al pin con `index: i` (`led(0 to 1)` usa
+  `led[0]` y `led[1]`; `led(7 downto 4)` es un error en una tarjeta con 4 LEDs).
+  Usar menos pines que el recurso se acepta con una nota.
+- **Dirección**: `out` sobre un recurso `input` (un botón) es **error**, porque
+  la FPGA forzaría un pin que ya maneja la tarjeta; `in` sobre un `output` es
+  un aviso; `inout` exige `inout`. Un reloj solo admite `in`.
+- **Confianza** (la regla de la sección anterior): pin, estándar, dirección del
+  recurso y frecuencia del reloj tienen que ser `verified` o `documented`. Si
+  no, es error; con `--allow-unverified` pasa a aviso, `Mapping.unverified()`
+  queda en `true` y `ufbr map` lo anuncia con un «⚠ ATENCIÓN». Un pin sin
+  nombre o sin estándar no se usa nunca.
+- **Pines compartidos**: dos bits sobre el mismo pin físico es error (en PYNQ-Z2,
+  `ja[0]` y `rpio_04_r` son el mismo pin).
+
+`ufbr map <top.vhd> --board <id> [--allow-unverified] [--no-ghdl]` imprime la
+tabla (bit, dirección, recurso, pin, estándar, confianza, origen) y los relojes
+usados con su frecuencia. Si hay errores no imprime la tabla, para no mostrar
+como válida una conexión que no lo es.
 
 ## Importadores
 

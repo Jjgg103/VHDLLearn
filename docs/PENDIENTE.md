@@ -52,13 +52,11 @@ código `06e75ee`), 68 tests en verde. Detalles en `ufbr_guia_tecnica.pdf` y
    anchos coinciden con `ghdl --synth` en 2 diseños con genéricos encadenados.
    Queda fuera: constantes de paquetes propios (`use work.pkg.all`), que exigiría
    analizar varios archivos; la entidad superior es la primera del archivo.
-2. **Hito 3. Mapeo**
-   - Convenciones (`clk`, `led`, `sw`, `btn`, `rgb`, `uart_*`) y anotaciones
-     `-- ufbr: port=... resource=...`.
-   - Regla de confianza con `--allow-unverified` y una advertencia visible.
-   - Rechazar dos puertos sobre el mismo pin físico (Pmod A / Raspberry Pi
-     comparten pines).
-   - Tabla de mapeo.
+2. ~~**Hito 3. Mapeo**~~ **cerrado el 2026-11-10** (`ufbr.mapping`, `ufbr map`;
+   120 tests). Convenciones, anotaciones `-- ufbr:`, regla de confianza con
+   `--allow-unverified`, pines compartidos y tabla. Comprobado: el XDC sacado de
+   la tabla de un diseño de 12 bits pasa por nextpnr-xilinx sin errores y
+   configura la IOB de cada pin.
 3. **Hito 4. Generación + `--dry-run`**
    - Interfaz `Backend`; cada backend genera sus restricciones (XDC, PCF, LPF).
    - Primeros backends: abierto (GHDL → yosys → nextpnr) y Vivado (Tcl

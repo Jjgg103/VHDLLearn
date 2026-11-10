@@ -87,6 +87,7 @@ public final class UfbrCli {
             case "boards" -> usage(() -> new BoardsCommand(out, err, boards).run(rest));
             case "import" -> usage(() -> new ImportCommand(out, err).run(rest));
             case "ports" -> usage(() -> new PortsCommand(out, err, analyzers).run(rest));
+            case "map" -> usage(() -> new MapCommand(out, err, boards, analyzers).run(rest));
             default -> {
                 if (PENDING.containsKey(cmd)) {
                     err.println("ufbr: el comando '" + cmd + "' todavía no está implementado ("
@@ -131,6 +132,9 @@ public final class UfbrCli {
                                          Genera un borrador de tarjeta desde un XDC master
                   ports <top.vhd> [--no-ghdl]
                                          Muestra la entidad superior: genéricos y puertos con su ancho
+                  map <top.vhd> --board <id> [--allow-unverified] [--no-ghdl]
+                                         Asigna cada bit de la entidad superior a un pin de la tarjeta
+                                         (por nombre o con anotaciones -- ufbr: port=... resource=...)
                   doctor                 Muestra qué herramientas (libres y de fabricante) hay instaladas
                   version                Muestra la versión
                   help                   Muestra esta ayuda

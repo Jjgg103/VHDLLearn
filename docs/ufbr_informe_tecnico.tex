@@ -40,7 +40,7 @@
 }
 \lstdefinelanguage{VHDLes}{
   morekeywords={library,use,entity,is,port,in,out,end,architecture,of,begin,signal,process,
-    if,then,rising_edge,downto,others,all},
+    if,then,rising_edge,downto,others,all,generic,integer},
   sensitive=false, morecomment=[l]{--}, morestring=[b]",
 }
 \lstset{
@@ -63,9 +63,9 @@
 \title{\textbf{UFBR}\\[4pt]
   \large Universal FPGA Board Recognition\\[4pt]
   \large Informe técnico: fundamentos, decisiones, fuentes de datos,
-  verificación y rendimiento de los hitos 0 y 1}
+  verificación y rendimiento de los hitos 0 a 3}
 \author{Proyecto VHDLLearn --- rama \texttt{ufbr-v0.1}}
-\date{9 de noviembre de 2026}
+\date{9 y 10 de noviembre de 2026}
 
 \begin{document}
 \maketitle
@@ -79,11 +79,14 @@ informe explica los fundamentos de ese problema y el diseño adoptado: un modelo
 neutral al fabricante en el que cada dato declara cuánto se confía en él y cita el archivo
 y la línea de donde sale, más un verificador que comprueba automáticamente esas citas.
 Describe el punto de partida (VHDLLearn, una GUI en Java sin línea de comandos ni pruebas),
-los cambios respecto al plan inicial (UFBR pasa a ser un proyecto independiente de Vivado),
-el trabajo de los dos primeros hitos y lo encontrado en las fuentes oficiales. Entre otras
-cosas, el XDC y los board files oficiales de la PYNQ-Z2 se contradicen en ocho pines.
-Termina con la verificación (68 pruebas), el rendimiento medido, las limitaciones y los
-próximos pasos.
+los cambios respecto al plan inicial (UFBR pasa a ser un proyecto independiente de Vivado,
+que además no se puede instalar en esta máquina), el trabajo de los cuatro primeros hitos y
+lo encontrado en las fuentes oficiales. Entre otras cosas, el XDC y los board files
+oficiales de la PYNQ-Z2 se contradicen en ocho pines. Los hitos~2 y~3 leen la entidad
+superior del VHDL con el ancho exacto de cada puerto y deciden a qué pin va cada bit, sin
+adivinar nunca. Con un flujo libre instalado sin privilegios se generó el bitstream de la
+PYNQ-Z2 a partir de VHDL. Termina con la verificación (120 pruebas), el rendimiento medido,
+las limitaciones y los próximos pasos.
 \end{abstract}
 
 \tableofcontents
@@ -140,6 +143,7 @@ El usuario descomenta las que usa y cambia el nombre del puerto. UFBR quiere eli
 paso manual.
 
 \subsection{Por qué un pin equivocado daña la tarjeta}
+\label{sec:fundamentos-dano}
 
 Los pines de una FPGA se configuran como entrada o salida. Si UFBR asigna una salida del
 diseño a un pin que en la tarjeta está conectado a otra salida (un oscilador, otro chip, un
@@ -166,12 +170,52 @@ VHDL (\texttt{ghdl --synth}); yosys hace síntesis lógica; nextpnr coloca y enr
 varias familias; IceStorm y Trellis generan bitstreams de Lattice iCE40 y ECP5; y
 openFPGALoader programa chips de muchos fabricantes por JTAG. Para Lattice iCE40 y ECP5 la
 cadena es madura. Para Xilinx serie~7, que es la familia de PYNQ-Z2 y Basys~3, existe
-(openXC7, \texttt{nextpnr-xilinx}), pero es menos madura y su soporte del xc7z020 está por
-verificar.
+(openXC7, \texttt{nextpnr-xilinx}), pero es menos madura. El 10 de noviembre se comprobó
+que genera bitstreams del xc7z020 de la PYNQ-Z2 (§\ref{sec:verif-manual}); falta probarlos
+en una tarjeta.
 
 En el hito~0 se comprobó que el GHDL 6.0.0 instalado sintetiza VHDL a Verilog
 (\texttt{ghdl --synth --out=verilog}). Esa es la pieza que permite el flujo
 VHDL \flecha{} yosys sin Vivado.
+
+En la serie~7 de Xilinx el bitstream libre tiene más pasos que en Lattice: nextpnr-xilinx
+produce un archivo \emph{FASM} (una lista de las opciones de configuración que se activan,
+tile por tile), \texttt{fasm2frames} lo traduce a las tramas de configuración del chip con
+la base de datos que obtuvo el proyecto Project X-Ray por ingeniería inversa, y
+\texttt{xc7frames2bit} empaqueta las tramas en el \texttt{.bit}. Ese FASM es útil para
+verificar: dice qué bloques de E/S (IOB) se configuraron y cómo.
+
+\subsection{Puertos, rangos y genéricos}
+
+Un puerto vectorial de VHDL lleva un rango: \texttt{led : out std\_logic\_vector(3 downto
+0)} tiene cuatro bits, del~3 (izquierda) al~0. También se puede escribir \texttt{(0 to 3)};
+en los dos casos el elemento de la \emph{izquierda} es el más significativo. Los límites
+pueden ser expresiones que dependen de \emph{genéricos}, parámetros de la entidad con un
+valor por defecto:
+
+\begin{lstlisting}[language=VHDLes]
+entity contador is
+  generic (WIDTH : integer := 8);
+  port (q : out std_logic_vector(WIDTH-1 downto 0));   -- 8 bits
+end entity;
+\end{lstlisting}
+
+Para generar restricciones hay que saber cuántos bits tiene cada puerto y cómo se llama
+cada uno (\texttt{q[7]} \dots{} \texttt{q[0]}). Si el ancho depende de algo que UFBR no
+puede calcular (una constante declarada en otro archivo), no se puede generar nada fiable,
+así que UFBR lo rechaza con el motivo en vez de suponer un valor. Las expresiones siguen la
+precedencia de VHDL, que tiene una trampa: el signo se aplica \emph{después} de
+\texttt{mod}, así que \texttt{-7 mod 3} vale $-(7 \bmod 3) = -1$, no~2.
+
+\subsection{Del nombre del puerto al pin}
+
+Para no obligar a escribir restricciones, UFBR deduce el destino de cada puerto por su
+nombre (\texttt{led} \flecha{} los LEDs de la tarjeta, \texttt{clk} \flecha{} su único
+reloj) y deja que el usuario lo indique con un comentario cuando el nombre no basta
+(\texttt{-- ufbr: port=x resource=led[2]}). La deducción solo es segura si no hay que
+\emph{elegir}: si una tarjeta tiene dos relojes o dos grupos de LEDs, adivinar puede
+conectar el diseño a otro sitio sin que nadie lo note. Por eso la convención solo se aplica
+cuando hay un único candidato, y en cualquier otro caso pide la anotación.
 
 \subsection{Procedencia de los datos}
 
@@ -240,7 +284,32 @@ ese estándar. Es una defensa directa contra los pines escritos de memoria.
   \item \textbf{La dirección se deduce de la clase del recurso}. El encabezado
     \texttt{\#\#LEDs} documenta que son LEDs, y un LED se excita desde la FPGA, así que la
     dirección se marca \texttt{documented} citando ese encabezado. Es una decisión
-    discutible, y el usuario puede pedir que pase a \texttt{inferred}.
+    discutible, y el usuario puede pedir que pase a \texttt{inferred}. Desde el hito~3
+    tiene consecuencias: con \texttt{inferred}, usar LEDs o botones exigiría
+    \texttt{--allow-unverified}. Sigue pendiente.
+  \item \textbf{Vivado no se puede instalar} (indicado por el usuario el 10 de
+    noviembre). El backend de Vivado se mantendrá, porque solo genera archivos, pero no se
+    podrá verificar aquí. El bitstream de la PYNQ-Z2 y de la Basys~3 pasa por openXC7.
+  \item \textbf{Flujo libre sin \texttt{sudo}}. En lugar de \texttt{apt} se usó apio
+    (FPGAwars), que se instala con \texttt{pip} en un entorno virtual y descarga paquetes ya
+    compilados: oss-cad-suite y openXC7. Incluye la PYNQ-Z2 entre sus tarjetas y descarga
+    la base de datos del chip (\emph{chipdb}) bajo demanda, verificando su suma.
+  \item \textbf{El analizador de VHDL se amplía, no se duplica}. UFBR usa el mismo
+    \clase{VhdlParser} que la GUI. Los rangos y genéricos se añadieron sin cambiar lo que
+    ve la GUI: los problemas de rango van a campos nuevos, no a los mensajes que muestra
+    el editor. GHDL, si está, es quien decide si el código es correcto.
+  \item \textbf{No se adivina un ancho}. Lo que no se puede calcular (constantes de
+    paquetes, funciones) se rechaza con el motivo.
+  \item \textbf{En el mapeo no se elige entre candidatos}, y el bit $i$ del puerto va al
+    pin con índice~$i$, sin desplazamientos. La regla es predecible: \texttt{led(7 downto
+    4)} en una tarjeta de cuatro LEDs es un error, no un desplazamiento silencioso.
+  \item \textbf{No existe \texttt{pin=}} en las anotaciones: permitiría saltarse la base
+    citada y comprobada.
+  \item \textbf{Una salida sobre un recurso de entrada es error}, no aviso
+    (§\ref{sec:fundamentos-dano}). Una entrada sobre un LED solo es un aviso: leer un pin
+    no lo daña.
+  \item \textbf{Sin tabla parcial}: si el mapeo tiene errores, \texttt{ufbr map} no
+    imprime la tabla, para no presentar como válida una conexión que no lo es.
 \end{enumerate}
 
 %======================================================================
@@ -275,6 +344,45 @@ ese estándar. Es una defensa directa contra los pines escritos de memoria.
   \item README y \archivo{docs/ARCHITECTURE.md}.
 \end{itemize}
 
+\subsection{Instalación del flujo libre}
+
+\begin{itemize}
+  \item apio~1.6.0 en \archivo{\textasciitilde/opt/apio-venv}; paquetes en
+    \archivo{\textasciitilde/.apio/packages/}: oss-cad-suite 2026-09-15 y openxc7
+    2026-09-24. Se activan con \texttt{source \textasciitilde/opt/fpga-libre.sh}.
+  \item \texttt{ufbr doctor} encuentra todas las herramientas libres del catálogo; solo
+    faltan las suites de fabricante.
+  \item Se generó el bitstream de la PYNQ-Z2 (\texttt{xc7z020clg400-1}) para un VHDL que
+    hace parpadear un LED, por dos rutas: \texttt{ghdl --synth --out=verilog} + apio, y
+    \texttt{yosys -m ghdl} \flecha{} nextpnr-xilinx \flecha{} \texttt{fasm2frames}
+    \flecha{} \texttt{xc7frames2bit}. Los pines salieron del XDC oficial.
+\end{itemize}
+
+\subsection{Hito 2: entidad superior}
+
+\begin{itemize}
+  \item \clase{vhdl.ConstEval}: expresiones enteras constantes con la precedencia de VHDL,
+    literales con base y atributos (\texttt{'length}, \texttt{'high}...).
+  \item \clase{VhdlParser} y \clase{Design}: genéricos con su valor por defecto, constantes
+    enteras de la arquitectura, tipo base y rango de cada puerto y señal, \texttt{x'range}
+    en señales.
+  \item \clase{ufbr.hdl.HdlAnalyzer} y \clase{TopLevel}: entidad superior con la dirección
+    y el ancho de cada puerto, validación con \texttt{ghdl -s} y reglas para pines.
+  \item \texttt{ufbr ports <top.vhd> [--no-ghdl]}.
+\end{itemize}
+
+\subsection{Hito 3: mapeo}
+
+\begin{itemize}
+  \item \clase{ufbr.mapping.Annotation}: comentarios \texttt{-- ufbr: port=... resource=...},
+    por puerto o por bit.
+  \item \clase{Mapper}: cinco convenciones por nombre, reglas de índices, de forma y de
+    dirección, la regla de confianza con \texttt{--allow-unverified} y la detección de pines
+    compartidos.
+  \item \texttt{ufbr map <top.vhd> --board <id>}, con la tabla de mapeo y los relojes
+    usados.
+\end{itemize}
+
 \subsection{Historial de commits}
 
 \begin{center}
@@ -283,11 +391,16 @@ ese estándar. Es una defensa directa contra los pines escritos de memoria.
 \commit{efccf1e} & Añade los XDC oficiales de PYNQ-Z2 y Basys~3 como fuentes de UFBR \\
 \commit{698f085} & UFBR hito~0: infraestructura, CLI y \texttt{doctor} \\
 \commit{06e75ee} & UFBR hito~1: modelo de tarjeta, esquema, importador XDC y PYNQ-Z2 \\
+\commit{be85e82} & Guía técnica, informe técnico y nota de pendientes de UFBR (hitos 0 y 1) \\
+\commit{5a24a5f} & PENDIENTE: flujo libre instalado con apio y openXC7; Vivado descartado \\
+\commit{66cce49} & UFBR hito~2: rangos y genéricos en el parser, entidad superior y \texttt{ufbr ports} \\
+\commit{70e495f} & UFBR hito~3: mapeo de puertos a pines y \texttt{ufbr map} \\
 \bottomrule
 \end{tabularx}
 \end{center}
 
-Todos están en la rama \texttt{ufbr-v0.1}, creada desde \texttt{main} (\commit{30ae3a5}).
+Todos están en la rama \texttt{ufbr-v0.1}, creada desde \texttt{main} (\commit{30ae3a5}) y
+publicada en GitHub (\texttt{origin/ufbr-v0.1}) el 10 de noviembre.
 
 %======================================================================
 \section{Fuentes de datos y hallazgos}
@@ -356,29 +469,71 @@ usarse como fuente. Como no apareció, el importador se probó con un fixture
 \texttt{<???>} en el nombre del puerto es un error, porque no se sabe a qué recurso
 pertenece.
 
+\subsection{Hallazgos de los hitos 2 y 3}
+
+\begin{hallazgo}[apio no podía descargar oss-cad-suite]
+La descarga de 709~MB desde GitHub se cortaba por tiempo de espera, y apio no sabe
+reanudarla. Se descargó con \texttt{curl -C -}, se comprobó que su SHA-256
+(\texttt{538eb063...}) coincidía con el que publica GitHub para ese archivo, se
+desempaquetó en el directorio de apio y se registró a mano en
+\archivo{installed\_packages.json}. Después, \texttt{apio packages list} lo da por bueno.
+\end{hallazgo}
+
+\begin{hallazgo}[GHDL convierte en escalar un vector de un bit]
+\texttt{ghdl --synth --out=verilog} escribe \texttt{output led} para un puerto
+\texttt{std\_logic\_vector(0 downto 0)}, y entonces un XDC con \texttt{led[0]} no lo
+encuentra. Con el plugin de yosys (\texttt{yosys -m ghdl}) el puerto se queda como
+\texttt{led[0]}, igual que en Vivado. El backend libre usará esa ruta.
+\end{hallazgo}
+
+\begin{hallazgo}[Un puerto no puede usar el rango de otro]
+La primera versión del hito~2 calculaba \texttt{b : out bit\_vector(a'range)} copiando el
+rango del puerto \texttt{a}. GHDL lo rechaza («port "a" is not visible here»): en VHDL los
+puertos de una misma lista no se ven entre sí. Ahora el analizador propio también lo
+rechaza, para que el resultado sin GHDL coincida con el resultado con GHDL. En las señales
+sí está permitido.
+\end{hallazgo}
+
+\begin{hallazgo}[La precedencia del signo]
+Una prueba esperaba $-7 \bmod 3 = 2$ y el evaluador daba $-1$. Se comprobó con GHDL
+(\texttt{integer'image}): \texttt{-7 mod 3} vale $-1$, \texttt{(-7) mod 3} vale~2 y
+\texttt{7 mod (-3)} vale~$-2$. El evaluador era correcto y se corrigió la prueba.
+\end{hallazgo}
+
+\begin{hallazgo}[Dos GHDL en la misma máquina]
+oss-cad-suite trae su propio GHDL (7.0-dev), y el plugin de yosys va con él. Si su
+directorio va delante en el \texttt{PATH}, la GUI pasaría a usarlo. El script de entorno
+lo añade al final, de modo que \texttt{ghdl} sigue siendo el~6.0.0 del sistema.
+\end{hallazgo}
+
 %======================================================================
 \section{Verificación}
 
 \subsection{Pruebas automáticas}
 
-\texttt{mvn package} ejecuta 68 pruebas, todas sin Vivado:
+\texttt{mvn package} ejecuta 120 pruebas, todas sin Vivado (las que usan GHDL se omiten si
+no está instalado; aquí se ejecutaron todas):
 
 \begin{center}
 \begin{tabular}{@{}lrr@{}}
 \toprule
 Clase & Pruebas & Tiempo (s) \\
 \midrule
-\clase{BoardLoaderTest} & 15 & 0,05 \\
-\clase{UfbrCliTest} & 15 & 0,15 \\
-\clase{XdcImporterTest} & 12 & 0,07 \\
-\clase{SourceCitationsTest} & 9 & 0,02 \\
-\clase{PynqZ2BoardTest} & 6 & 0,47 \\
-\clase{ProcessRunnerTest} & 4 & 1,03 \\
-\clase{ExecutablesTest} & 3 & 0,02 \\
-\clase{GhdlRunnerTest} & 3 & 0,07 \\
+\clase{UfbrCliTest} & 22 & 0,37 \\
+\clase{MapperTest} & 20 & 0,39 \\
+\clase{BoardLoaderTest} & 15 & 0,06 \\
+\clase{XdcImporterTest} & 12 & 0,11 \\
+\clase{HdlAnalyzerTest} & 11 & 0,04 \\
+\clase{VhdlParserRangeTest} & 10 & 0,04 \\
+\clase{SourceCitationsTest} & 9 & 0,03 \\
+\clase{PynqZ2BoardTest} & 6 & 0,15 \\
+\clase{ConstEvalTest} & 4 & 0,01 \\
+\clase{ProcessRunnerTest} & 4 & 1,04 \\
+\clase{ExecutablesTest} & 3 & 0,03 \\
+\clase{GhdlRunnerTest} & 3 & 0,10 \\
 \clase{ArchitectureTest} & 1 & 0,02 \\
 \midrule
-Total & 68 & \\
+Total & 120 & \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -395,9 +550,18 @@ de 1~s. Las pruebas más importantes para la seguridad son:
     YAML, y toda discrepancia está marcada como no confiable.
   \item \textbf{Manipulación}: si en una copia del YAML se cambia \texttt{R14} por
     \texttt{R15}, \texttt{ufbr boards check} falla con «no contiene el pin R15».
+  \item \textbf{Salida sobre un botón}: \texttt{btn : out ...} es un error que explica
+    el riesgo.
+  \item \textbf{Pines compartidos}: \texttt{ja} y \texttt{rpio\_04\_r} a la vez es un
+    error que nombra el pin (Y18).
+  \item \textbf{HDMI Tx}: sin \texttt{--allow-unverified} es error; con la opción, aviso
+    y \texttt{unverified = true}.
+  \item \textbf{Compatibilidad con la GUI}: \texttt{bus} y los mensajes del analizador no
+    cambian aunque un rango no se pueda calcular.
 \end{itemize}
 
 \subsection{Pruebas manuales}
+\label{sec:verif-manual}
 
 \begin{itemize}
   \item \texttt{./ufbr boards}, \texttt{boards show pynq-z2}, \texttt{boards check} (0
@@ -405,6 +569,24 @@ de 1~s. Las pruebas más importantes para la seguridad son:
     con los XDC de PYNQ-Z2 y Basys~3.
   \item La GUI sigue abriendo con \texttt{java -jar} sin argumentos (se comprobó que la
     ventana aparece y el registro no muestra errores).
+  \item \textbf{La GUI ve lo mismo} (hito~2): se compiló el analizador de antes y el de
+    después y se comparó lo que usa la GUI (puertos, \texttt{bus}, señales, asignaciones y
+    mensajes) sobre cuatro archivos, incluidos dos de ejemplo del usuario y uno con
+    genéricos, procesos y \texttt{'range}. Sin diferencias. La GUI no se abrió a mano en
+    esta fase.
+  \item \textbf{Anchos contra GHDL} (hito~2): para dos diseños con genéricos encadenados
+    (\texttt{2**W/16}, \texttt{(W+1) mod 4 + 16\#A\#}), rangos \texttt{to} y
+    \texttt{downto} y límites distintos de cero, el ancho de cada puerto que da
+    \texttt{ufbr ports} coincide con el de \texttt{ghdl --synth}.
+  \item \textbf{Bitstream} (flujo libre): el blinky da un \texttt{.bit} de 4\,045\,685 bytes
+    para \texttt{xc7z020clg400-1}. En el FASM solo se configuran dos IOB: la de H16 como
+    entrada (el reloj) y la de R14 como salida LVCMOS33 (el LED), como dice el XDC.
+  \item \textbf{De punta a punta} (hito~3): con la tabla de \texttt{ufbr map} de un diseño
+    de 12 bits (reloj, interruptores, un botón, LEDs, dos RGB y dos pines del Pmod~A) se
+    escribió un XDC; nextpnr-xilinx lo aceptó sin errores y el FASM configura la IOB de
+    cada uno de los 12 pines.
+  \item \textbf{No se ha probado en una tarjeta real.} Ningún bitstream se ha cargado
+    todavía.
 \end{itemize}
 
 %======================================================================
@@ -426,35 +608,71 @@ Comando & Mediana (s) \\
 \texttt{ufbr import} del XDC de PYNQ-Z2 (131 pines) & 0,276 \\
 \texttt{ufbr boards} & 0,464 \\
 \texttt{ufbr boards check} & 0,461 \\
-\texttt{mvn package} completo (con pruebas) & 4,1 \\
+\texttt{ufbr ports} (12 bits) sin GHDL / con GHDL & 0,097 / 0,145 \\
+\texttt{ufbr map} (12 bits) sin GHDL / con GHDL & 0,784 / 0,793 \\
+\texttt{mvn package} completo (con pruebas; 68 en el hito~1) & 4,1 \\
+\texttt{mvn package} completo (120 pruebas) & 7,8 \\
 \bottomrule
 \end{tabular}
 \end{center}
+
+Las mediciones de \texttt{ports} y \texttt{map} son del 10 de noviembre, en la misma
+máquina y de la misma forma.
+
+\subsection{Flujo libre}
+
+Mediana de tres ejecuciones de cada paso para el blinky en la PYNQ-Z2:
+
+\begin{center}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Paso & Tiempo (s) \\
+\midrule
+\texttt{yosys -m ghdl} (análisis y síntesis) & 2,67 \\
+\texttt{nextpnr-xilinx} (colocación y enrutado) & 1,67 \\
+\texttt{fasm2frames} & 1,16 \\
+\texttt{xc7frames2bit} & 0,09 \\
+\midrule
+Total & 5,6 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+El primer \texttt{apio build} tardó 44~s porque descargó la chipdb del xc7z020 (136~MB);
+los siguientes, unos 5~s. En disco, oss-cad-suite ocupa 2,4~GB, openXC7 870~MB y el
+entorno de apio 105~MB.
 
 \subsection{Dónde se va el tiempo}
 
 \texttt{version} muestra el coste del arranque de la JVM, unos 36~ms. \texttt{import} añade
 la carga de Jackson y la escritura de unas 1\,700 líneas de YAML. \texttt{boards} y
 \texttt{check} añaden la carga del validador JSON Schema y la comprobación de citas (lee
-los cuatro documentos fuente y calcula su SHA-256). Es despreciable frente a la síntesis,
-que durará decenas de segundos o minutos.
+los cuatro documentos fuente y calcula su SHA-256). \texttt{map} carga y comprueba la
+tarjeta igual que \texttt{boards}, y por eso tarda lo mismo más el análisis del VHDL;
+\texttt{ghdl -s} añade unos 50~ms. Todo es despreciable frente a la síntesis, aunque con un
+diseño pequeño el flujo libre completo no pasa de unos 6~s.
 
 \subsection{Tamaño}
 
-El jar con dependencias pesa 3,7~MB; sin ellas, 0,26~MB. El código nuevo suma unas
-2\,400 líneas en \archivo{ufbr/} y \archivo{util/}, y 975 de pruebas. El YAML de la
-PYNQ-Z2 tiene 1\,724 líneas y el esquema, 169.
+El jar con dependencias pesa 3,7~MB; sin ellas, 0,26~MB. Los hitos~0 y~1 sumaron unas
+2\,400 líneas en \archivo{ufbr/} y \archivo{util/}, y 975 de pruebas. Los hitos~2 y~3
+añaden 1\,872 líneas de código (con 1\,486 en clases nuevas) y 828 de pruebas. El YAML de
+la PYNQ-Z2 tiene 1\,724 líneas y el esquema, 169.
 
 %======================================================================
 \section{Limitaciones actuales}
 \label{sec:limites}
 
 \begin{itemize}
-  \item \texttt{build}, \texttt{detect} y \texttt{program} no existen aún.
-  \item No hay ningún flujo de síntesis instalado. Faltan yosys, nextpnr y
-    openFPGALoader (instalar con apt requiere la contraseña del usuario) y no hay Vivado.
-    El criterio de aceptación «produce un bitstream» no se puede verificar en esta
-    máquina por ahora.
+  \item \texttt{build}, \texttt{detect} y \texttt{program} no existen aún. El bitstream
+    se puede generar a mano (ver la guía), pero UFBR todavía no escribe las restricciones.
+  \item Vivado no se puede instalar aquí. El flujo libre está instalado y genera
+    bitstreams para la PYNQ-Z2, pero ninguno se ha probado en una tarjeta. Para programar
+    por USB sin ser root hará falta una regla udev (eso sí requiere \texttt{sudo}).
+  \item El ancho de un puerto que dependa de una constante de otro archivo no se calcula.
+    La entidad superior es la primera del archivo.
+  \item Los puertos \texttt{integer}, \texttt{boolean} o de tipos propios no se pueden
+    llevar a pines.
   \item Los 8 pines de HDMI Tx de la PYNQ-Z2 son \texttt{unknown}.
   \item La polaridad de botones y LEDs es \texttt{unknown}, así que no se podrá invertir
     automáticamente una señal activa a nivel bajo.
@@ -469,16 +687,19 @@ PYNQ-Z2 tiene 1\,724 líneas y el esquema, 169.
 \section{Recomendaciones y próximos pasos}
 
 \begin{enumerate}
-  \item \textbf{Instalar el flujo libre}: \texttt{yosys}, \texttt{yosys-plugin-ghdl},
-    \texttt{nextpnr-ice40}, \texttt{fpga-icestorm}, \texttt{nextpnr-ecp5},
-    \texttt{fpga-trellis} y \texttt{openfpgaloader}, todos en los repositorios de Kali.
-  \item \textbf{Tarjeta del flujo 100\,\% libre}: incorporar una tarjeta iCE40 (por
-    ejemplo, iCEBreaker) como prueba principal del flujo sin Vivado. La serie~7 depende
-    de openXC7, menos maduro.
-  \item \textbf{Hito 2}: extender \clase{VhdlParser} para que devuelva el rango de los
-    puertos sin romper la GUI, y validar con GHDL antes de construir.
-  \item \textbf{Hito 3}: mapeo por convención y por anotación \texttt{-- ufbr:}, aplicando
-    la regla de confianza y rechazando pines compartidos usados a la vez.
+  \item \textbf{Decidir la confianza de la dirección deducida del encabezado}
+    (\texttt{documented} o \texttt{inferred}), porque desde el hito~3 decide si se pueden
+    usar LEDs y botones sin \texttt{--allow-unverified}.
+  \item \textbf{Hito 4}: interfaz \clase{Backend}; el backend libre para la serie~7
+    (\texttt{yosys -m ghdl}, nextpnr-xilinx, \texttt{fasm2frames},
+    \texttt{xc7frames2bit}) escribe el XDC a partir de \clase{Mapping}, con
+    \texttt{create\_clock} para cada reloj usado y \texttt{--dry-run}. Después, el de
+    Vivado (Tcl non-project), aunque aquí no se pueda ejecutar.
+  \item \textbf{Probar en una tarjeta real} en cuanto haya acceso: primero un blinky, para
+    validar a la vez el flujo libre y el mapeo.
+  \item \textbf{Tarjeta del flujo 100\,\% libre}: incorporar una tarjeta iCE40 o ECP5
+    como prueba principal del flujo sin Vivado; su cadena (icestorm, trellis) ya está
+    instalada y es más madura que openXC7.
   \item \textbf{Resolver HDMI Tx} con el esquemático de la PYNQ-Z2 o midiendo en la
     tarjeta.
   \item \textbf{Obtener \texttt{pynq\_c.xdc}} y añadirlo como fixture real.

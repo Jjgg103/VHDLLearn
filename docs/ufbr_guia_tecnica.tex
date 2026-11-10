@@ -90,8 +90,8 @@
   \large Universal FPGA Board Recognition\\[6pt]
   \Large Guía técnica del código\\[4pt]
   \normalsize Arquitectura, modelo de tarjeta, carga y validación, importadores,
-  línea de comandos, pruebas y recetas}
-\author{Estado del código en el commit \texttt{06e75ee} (rama \texttt{ufbr-v0.1}, hitos 0 y 1)}
+  entidad superior, mapeo de pines, línea de comandos, pruebas y recetas}
+\author{Estado del código en el commit \texttt{70e495f} (rama \texttt{ufbr-v0.1}, hitos 0 a 3)}
 \date{}
 
 \begin{document}
@@ -100,12 +100,14 @@
 
 \begin{nota}[Cómo usar esta guía]
 La guía se lee con el código abierto al lado. Las referencias del tipo
-\lin{SourceCitations.java}{113} indican archivo y línea en el commit \texttt{06e75ee}. Si el
+\lin{SourceCitations.java}{113} indican archivo y línea en el commit \texttt{70e495f}. Si el
 código cambia, búscalas por el nombre del método.
 \begin{itemize}
   \item Las secciones~\ref{sec:general} a~\ref{sec:repositorio} dan la visión de conjunto.
   \item La sección~\ref{sec:modelo} describe el formato de las tarjetas y la regla de
     confianza, que es el núcleo de la seguridad del hardware.
+  \item La sección~\ref{sec:mapeo} explica cómo se lee la entidad superior del VHDL
+    (rangos y genéricos) y cómo se decide a qué pin va cada bit.
   \item La sección~\ref{sec:flujos} sigue, paso a paso, lo que hace el código con cada
     comando.
   \item La sección~\ref{sec:clases} describe cada clase. El resto es referencia:
@@ -140,7 +142,7 @@ backends opcionales; el objetivo a largo plazo es un flujo completamente libre:
 GHDL (síntesis de VHDL) \flecha{} yosys \flecha{} nextpnr \flecha{} generador de
 bitstream \flecha{} openFPGALoader.
 
-\subsection{Qué hace hoy (hitos 0 y 1)}
+\subsection{Qué hace hoy (hitos 0 a 3)}
 
 \begin{center}
 \begin{tabularx}{\textwidth}{@{}lX@{}}
@@ -152,6 +154,8 @@ Comando & Qué hace \\
 \texttt{ufbr boards show <id>} & Muestra la FPGA, los relojes, los recursos y la confianza y la fuente de cada dato \\
 \texttt{ufbr boards check} & Valida el esquema, las reglas y que cada cita sea real \\
 \texttt{ufbr import <xdc> --id <id>} & Genera un borrador de tarjeta a partir de un XDC master \\
+\texttt{ufbr ports <top.vhd>} & Muestra la entidad superior: genéricos y puertos con su dirección y su ancho; valida con GHDL si está \\
+\texttt{ufbr map <top.vhd> --board <id>} & Asigna cada bit de la entidad superior a un pin de la tarjeta y muestra la tabla \\
 \texttt{ufbr version}, \texttt{help} & Versión y ayuda \\
 \bottomrule
 \end{tabularx}
@@ -183,9 +187,13 @@ CLI (\lin{App.java}{16}).
     font=\small,minimum height=8mm,inner sep=4pt},
   futura/.style={caja,draw=black!40,fill=black!3,dashed,text=black!60},
   doc/.style={draw=orange!70!black,fill=orange!5,align=center,font=\small,inner sep=4pt},
-  flecha/.style={-{Stealth[length=2.2mm]},thick,black!60}]
-  \node[futura] (fut)    at (0,2)      {hdl \quad mapping \quad backend \quad hw\\(hitos 2 a 6)};
-  \node[caja]   (cli)    at (0,0)      {\textbf{cli}\\UfbrCli, BoardsCommand,\\ImportCommand, Args};
+  flecha/.style={-{Stealth[length=2.2mm]},thick,black!60},
+  ajeno/.style={caja,draw=blue!50!black,fill=blue!4}]
+  \node[futura] (fut)    at (5,2.4)    {backend \quad hw\\(hitos 4 a 6)};
+  \node[caja]   (map)    at (-3.6,2.4) {\textbf{mapping}\\Annotation, Mapper,\\Mapping};
+  \node[caja]   (hdl)    at (0.9,2.4)  {\textbf{hdl}\\HdlAnalyzer, TopLevel};
+  \node[ajeno]  (vhdl)   at (0.9,4.4)  {\textbf{vhdl}: VhdlParser, ConstEval\\\textbf{ghdl}: GhdlRunner};
+  \node[caja]   (cli)    at (0,0)      {\textbf{cli}\\UfbrCli, BoardsCommand, ImportCommand,\\PortsCommand, MapCommand, Args};
   \node[doc]    (yaml)   at (-5.2,0)   {\archivo{boards/*.yaml}\\\archivo{boards/sources/}};
   \node[caja]   (tools)  at (5,0)      {\textbf{tools}\\ToolInventory};
   \node[caja]   (repo)   at (-4,-2.2)  {\textbf{board}\\BoardRepository};
@@ -210,9 +218,13 @@ CLI (\lin{App.java}{16}).
   \draw[flecha] (imp) -- (model);
   \draw[flecha] (loader.east) to[out=0,in=150] (model.north west);
   \draw[flecha,dashed,black!40] (cli) -- (fut);
+  \draw[flecha] (cli) -- (map);
+  \draw[flecha] (cli) -- (hdl);
+  \draw[flecha] (map) -- (hdl);
+  \draw[flecha] (hdl) -- (vhdl);
 \end{tikzpicture}
-\caption{Paquetes de UFBR. Las flechas indican «usa». En gris, los módulos de los hitos
-siguientes.}
+\caption{Paquetes de UFBR. Las flechas indican «usa». En azul, los paquetes compartidos con
+la GUI de VHDLLearn; en gris, los módulos de los hitos siguientes.}
 \end{figure}
 
 \begin{itemize}
@@ -224,12 +236,18 @@ siguientes.}
     \clase{Board} borrador.
   \item \textbf{tools} y \textbf{util}: catálogo de herramientas externas y ejecución de
     procesos. \clase{GhdlRunner}, de la GUI, también usa \textbf{util}.
+  \item \textbf{hdl}: lee la entidad superior de un archivo VHDL con el analizador de
+    VHDLLearn, la valida con GHDL si está instalado y comprueba que sus puertos se puedan
+    llevar a pines.
+  \item \textbf{mapping}: lee las anotaciones \texttt{-- ufbr:} y decide a qué pin de la
+    tarjeta va cada bit, aplicando la regla de confianza. Trabaja sobre el \textbf{model}
+    (la flecha no se dibuja para no cruzar la figura).
   \item \textbf{cli}: analiza los argumentos, llama a lo anterior e imprime. Ningún otro
     paquete escribe en la consola.
 \end{itemize}
 
 Por ahora todo es un solo hilo: el CLI ejecuta cada comando de principio a fin. Los
-procesos externos (\texttt{--version} de cada herramienta) se lanzan con
+procesos externos (\texttt{--version} de cada herramienta, \texttt{ghdl -s}) se lanzan con
 \clase{ProcessRunner}, que lee su salida en un hilo auxiliar.
 
 %======================================================================
@@ -253,11 +271,12 @@ VHDLLearn/
     ├── main/java/com/vhdllearn/
     │   ├── App.java         GUI sin argumentos; CLI de UFBR con argumentos
     │   ├── util/            Executables, ProcessRunner
-    │   ├── ghdl/ vhdl/ ...  (VHDLLearn)
-    │   └── ufbr/{cli, model, board, importer, tools}
+    │   ├── vhdl/            VhdlParser, Design, ConstEval (compartidos con la GUI)
+    │   ├── ghdl/ ...        (VHDLLearn)
+    │   └── ufbr/{cli, model, board, importer, tools, hdl, mapping}
     ├── main/resources/ufbr/board.schema.json
     └── test/
-        ├── java/com/vhdllearn/{util, ghdl, ufbr/...}
+        ├── java/com/vhdllearn/{util, ghdl, vhdl, ufbr/...}
         └── resources/ufbr/xdc/pynq_c_sintetico.xdc
 \end{Verbatim}
 
@@ -317,8 +336,8 @@ emite Jackson. Arriba se compacta para que quepa.)
     es de un solo bit.
   \item \texttt{kind}: \texttt{led}, \texttt{rgb\_led}, \texttt{button}, \texttt{switch},
     \texttt{seven\_segment}, \texttt{uart}, \texttt{pmod}, \texttt{gpio}, \texttt{i2c},
-    \texttt{spi}, \texttt{audio}, \texttt{video}, \texttt{other}. Servirá para el mapeo
-    por convención de nombres del hito~3.
+    \texttt{spi}, \texttt{audio}, \texttt{video}, \texttt{other}. Lo usa el mapeo por
+    convención de nombres (sección~\ref{sec:convenciones}).
 \end{itemize}
 
 \subsection{Neutralidad}
@@ -349,11 +368,21 @@ herramienta concreta es trabajo del backend.
 \clase{PinSpec.trusted()} (\lin{PinSpec.java}{24}) exige además que el pin y el estándar
 no estén vacíos.
 
-La regla bloqueará, en el hito~3, \textbf{los datos que llegan al hardware o a las
-restricciones}: el \texttt{part}, el pin y el estándar de cada puerto usado, la dirección
-del recurso y la frecuencia de cada reloj usado. La polaridad, el pull, la familia y los
-nombres son informativos: se muestran con su confianza, pero no bloquean, porque en v0.1
-no se genera nada con ellos.
+La regla bloquea \textbf{los datos que llegan al hardware o a las restricciones}: el
+\texttt{part}, el pin y el estándar de cada puerto usado, la dirección del recurso y la
+frecuencia de cada reloj usado. Desde el hito~3 la aplica \clase{Mapper}
+(\metodo{trust}, \lin{Mapper.java}{528}) a cada bit que conecta; el \texttt{part} lo
+comprobará el backend del hito~4. La polaridad, el pull, la familia y los nombres son
+informativos: se muestran con su confianza, pero no bloquean, porque en v0.1 no se genera
+nada con ellos.
+
+\begin{cuidado}[Decisión pendiente: la dirección de LEDs y botones]
+En la PYNQ-Z2 la dirección de cada recurso se deduce de su encabezado en el XDC
+(\texttt{\#\#LEDs} \flecha{} salida) y está marcada \texttt{documented}. Desde el hito~3 ese
+dato decide si una conexión se acepta. Si se rebaja a \texttt{inferred}, usar LEDs, botones
+o interruptores exigirá \texttt{--allow-unverified}. Está anotado en
+\archivo{docs/PENDIENTE.md}.
+\end{cuidado}
 
 \subsection{El esquema formal}
 
@@ -375,6 +404,230 @@ y estas reglas:
 \end{itemize}
 
 %======================================================================
+\section{Entidad superior y mapeo}
+\label{sec:mapeo}
+
+Para llevar un diseño a una tarjeta hacen falta dos cosas que el modelo de tarjeta no
+tiene: \emph{qué} puertos tiene el diseño, con su dirección y su número exacto de bits, y
+\emph{a dónde} va cada bit. La primera la resuelve el paquete \archivo{ufbr.hdl} (hito~2) y
+la segunda, \archivo{ufbr.mapping} (hito~3).
+
+\subsection{Rangos y genéricos en el analizador de VHDL}
+\label{sec:rangos}
+
+UFBR reutiliza \clase{VhdlParser}, el analizador de la GUI. Antes del hito~2 solo sabía si
+un puerto era un bus. Ahora cada \clase{Design.Decl} (\lin{Design.java}{66}) lleva además:
+
+\begin{itemize}
+  \item \texttt{type}: el tipo base en minúsculas, sin restricción ni prefijo de biblioteca
+    (\texttt{ieee.numeric\_std.unsigned(...)} \flecha{} \texttt{unsigned}).
+  \item \texttt{range}: un \clase{Design.Range} (\lin{Design.java}{21}) con \texttt{left},
+    \texttt{right} y \texttt{descending}. En VHDL el elemento de más a la izquierda es el
+    más significativo en los dos sentidos, así que \metodo{msb()} es siempre
+    \texttt{left}. \metodo{width()} da 0 para un rango nulo (\texttt{0 downto 1}) e
+    \metodo{indices()} los da de MSB a LSB.
+  \item \texttt{rangeText}: la restricción tal como está escrita (\texttt{WIDTH - 1 downto 0}).
+  \item \texttt{rangeProblem}: por qué no se pudo calcular, si es el caso.
+\end{itemize}
+
+Los genéricos se guardan en \texttt{Design.generics} (\clase{Design.Generic},
+\lin{Design.java}{82}) con su valor por defecto. Solo los de tipo \texttt{integer},
+\texttt{natural} o \texttt{positive} reciben valor numérico; si uno de ellos no tiene valor
+por defecto o no se puede calcular, \texttt{problem} explica por qué.
+
+Los límites los calcula \clase{ConstEval} (\lin{ConstEval.java}{52}), un evaluador
+descendente recursivo con la gramática de VHDL:
+
+\begin{lstlisting}
+expresión ::= [+|-] término { (+|-) término }        -- expression(), línea 103
+término   ::= factor { (* | / | mod | rem) factor }   -- term(), línea 122
+factor    ::= abs primario | primario [** primario]
+primario  ::= ( expresión ) | número | nombre | nombre'atributo
+\end{lstlisting}
+
+\begin{itemize}
+  \item El signo va \emph{fuera} del término, como en VHDL: \texttt{-7 mod 3} es
+    $-(7 \bmod 3) = -1$, no~2. Se comprobó con GHDL.
+  \item \texttt{/} trunca hacia cero; \texttt{rem} toma el signo del dividendo y
+    \texttt{mod}, el del divisor (\metodo{Math.floorMod}).
+  \item \metodo{number} (\lin{ConstEval.java}{199}) admite \texttt{1\_000}, \texttt{16\#FF\#}
+    y \texttt{1e3}; rechaza los reales.
+  \item Los nombres y atributos los resuelve un \clase{ConstEval.Lookup}. Lo que no
+    conoce (una constante de un paquete, una llamada a función) produce un
+    \clase{ConstEval.Failure} con el motivo. Nunca se adivina un valor.
+  \item Los desbordamientos de \texttt{long} también son \clase{Failure}.
+\end{itemize}
+
+En el analizador, \metodo{typeInfo} (\lin{VhdlParser.java}{220}) separa el tipo base y la
+restricción, busca el \texttt{downto} o \texttt{to} de primer nivel y evalúa los dos lados.
+El \clase{Scope} (\lin{VhdlParser.java}{316}) decide qué nombres se ven:
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Dónde & Qué se puede usar en un rango \\
+\midrule
+Lista de puertos & Genéricos de la entidad. \emph{No} otros puertos: VHDL no lo permite
+(GHDL: «port is not visible here»), así que \texttt{b : out bit\_vector(a'range)} queda sin
+rango (\lin{VhdlParser.java}{343}). \\
+Señales & Constantes enteras de la arquitectura ya calculadas, genéricos, y
+\texttt{x'range}, \texttt{x'reverse\_range}, \texttt{x'length}, \texttt{x'high},
+\texttt{x'low}, \texttt{x'left}, \texttt{x'right} de puertos y señales declarados antes. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{nota}[La GUI no cambia]
+\clase{Decl} conserva su constructor de cinco argumentos y su campo \texttt{bus}, que se
+calcula igual que antes. Los problemas de rango van a \texttt{Decl.rangeProblem}, los de los
+genéricos a \texttt{Generic.problem} y una lista de genéricos que no se entiende (p.~ej. un
+\texttt{type T} de VHDL-2008) a \texttt{Design.notes}. \emph{Nada} de eso llega a
+\texttt{Design.messages}, que es lo que muestra la GUI: el código puede ser VHDL válido
+aunque UFBR no sepa calcular un ancho. Se comprobó comparando la salida del analizador
+antes y después del cambio sobre un corpus de cuatro archivos.
+\end{nota}
+
+\subsection{La entidad superior: \clase{HdlAnalyzer}}
+
+\metodo{HdlAnalyzer.analyze} (\lin{HdlAnalyzer.java}{67}) hace tres pasos y devuelve un
+\clase{Analysis} con la \clase{TopLevel} (si se pudo extraer), los problemas y la versión de
+GHDL usada:
+
+\begin{enumerate}
+  \item \textbf{GHDL}, si está instalado: \texttt{ghdl -s --std=08 -fsynopsys} sobre el
+    archivo entero (\lin{HdlAnalyzer.java}{78}). GHDL es la autoridad sobre si el código es
+    VHDL correcto. Sus mensajes se convierten en \clase{Problem} con
+    \texttt{archivo:línea:columna} y terminan en «(GHDL)». Sin GHDL se añade una nota.
+  \item \textbf{Mensajes del analizador propio}. Como solo entiende un subconjunto de VHDL,
+    sus errores se tratan según dónde estén (\lin{HdlAnalyzer.java}{95}): dentro de la
+    entidad cuentan siempre, porque sin la entidad no hay puertos; fuera de ella solo se
+    muestran, como avisos, cuando no hay GHDL. Si la entidad está tan rota que no se llega
+    a su \texttt{end}, cuenta todo lo que sigue a \texttt{entity}.
+  \item \textbf{Reglas para pines} (\lin{HdlAnalyzer.java}{117}):
+    \begin{itemize}
+      \item Escalares admitidos: \texttt{std\_logic}, \texttt{std\_ulogic}, \texttt{bit}.
+        Vectores: \texttt{std\_logic\_vector}, \texttt{std\_ulogic\_vector},
+        \texttt{bit\_vector}, \texttt{signed}, \texttt{unsigned}.
+      \item \texttt{integer}, \texttt{boolean}, registros o tipos propios son error: no se
+        sabe cuántos pines ocupan ni en qué orden.
+      \item Un vector sin rango, con un rango que no se pudo calcular (con el motivo) o
+        con rango nulo es error.
+      \item \texttt{buffer} se trata como \texttt{out}.
+      \item Si el archivo tiene varias entidades, se toma la primera y se avisa con una
+        nota.
+    \end{itemize}
+\end{enumerate}
+
+\clase{TopLevel.Port.bits()} (\lin{TopLevel.java}{63}) da el nombre de cada bit de MSB a
+LSB tal como lo escriben XDC, PCF y LPF: \texttt{led[3]}, \dots, \texttt{led[0]}, o
+\texttt{clk} si es escalar. Un \texttt{std\_logic\_vector(0 downto 0)} sigue siendo un
+vector y su bit es \texttt{led[0]}.
+
+\begin{cuidado}[GHDL convierte los vectores de un bit en escalares]
+\texttt{ghdl --synth --out=verilog} escribe \texttt{output led} para un
+\texttt{std\_logic\_vector(0 downto 0)}, así que un XDC con \texttt{led[0]} no lo encuentra.
+\texttt{yosys -m ghdl} sí conserva \texttt{led[0]}. El backend libre del hito~4 debe usar la
+segunda ruta.
+\end{cuidado}
+
+\subsection{Anotaciones}
+
+Mandan sobre las convenciones. Se escriben en cualquier comentario del archivo
+(\metodo{Annotation.parse}, \lin{Annotation.java}{39}):
+
+\begin{lstlisting}[language=VHDL]
+-- ufbr: port=leds resource=led            -- puerto entero a un recurso
+-- ufbr: port=rgb(2) resource=led5.r       -- un bit a una señal de un recurso compuesto
+rojo : out std_logic;  -- ufbr: resource=led4.r   (sin port=: el puerto de esa línea)
+\end{lstlisting}
+
+\texttt{resource} puede ser el id de un recurso o de un reloj, \texttt{id[i]} o
+\texttt{id.señal}. Las claves no distinguen mayúsculas y los pares se separan con espacios,
+comas o punto y coma. \textbf{No existe \texttt{pin=}} (\lin{Annotation.java}{88}): los
+pines solo salen de la descripción de la tarjeta, que está citada y comprobada.
+
+\metodo{Mapper.bind} (\lin{Mapper.java}{172}) asocia cada anotación a su puerto o bit y da
+error si el puerto no existe, si el bit está fuera del rango, si se repite, si un puerto se
+anota entero y por bits a la vez, o si falta \texttt{port=} en una línea con cero o varios
+puertos. Un puerto anotado por bits tiene que tener anotados todos sus bits.
+
+\subsection{Convenciones}
+\label{sec:convenciones}
+
+Sin anotación, \metodo{Mapper.convention} (\lin{Mapper.java}{263}) prueba, en este orden:
+
+\begin{enumerate}
+  \item Nombre igual al id de un reloj o de un recurso: \texttt{sysclk}, \texttt{led},
+    \texttt{sw}, \texttt{btn}, \texttt{ja}.
+  \item \texttt{clk}, \texttt{clock}, \texttt{sysclk}, \texttt{sys\_clk}, \texttt{clk\_i},
+    \texttt{i\_clk}, \texttt{clk\_in} (\lin{Mapper.java}{57}), si la tarjeta tiene
+    \emph{un solo} reloj.
+  \item \texttt{led}/\texttt{leds}, \texttt{sw}/\texttt{switch}/\texttt{switches},
+    \texttt{btn}/\texttt{button}/\texttt{buttons}..., si hay \emph{un solo} recurso de ese
+    \texttt{kind}.
+  \item \texttt{led0} o \texttt{led\_0} \flecha{} \texttt{led[0]}, solo para recursos
+    \texttt{led}, \texttt{switch} y \texttt{button} (\metodo{numberedBase},
+    \lin{Mapper.java}{327}). En un Pmod, \texttt{ja1} sería ambiguo: el XDC numera
+    \texttt{ja[0..7]} y el conector, JA1 a JA10.
+  \item \texttt{led4\_r} \flecha{} \texttt{led4.r} en un recurso compuesto.
+\end{enumerate}
+
+Si hay varios candidatos (dos relojes, dos recursos \texttt{led}) \textbf{no se elige}: es
+un error que pide una anotación. Si no hay ninguno, el error sugiere recursos con
+suficientes bits y una dirección compatible (\metodo{suggestions}, \lin{Mapper.java}{563}).
+
+\subsection{Reglas de conexión}
+
+\metodo{connectResource} (\lin{Mapper.java}{364}) y \metodo{connectBit}
+(\lin{Mapper.java}{420}) aplican:
+
+\begin{itemize}
+  \item \textbf{Índices}: el bit $i$ del puerto va al pin con \texttt{index:~$i$}. Así,
+    \texttt{led(0 to 1)} usa \texttt{led[0]} y \texttt{led[1]}, y \texttt{led(7 downto 4)}
+    es un error en una tarjeta con cuatro LEDs. Usar menos pines que los del recurso se
+    acepta, con una nota.
+  \item \textbf{Formas}: un puerto de un bit no va a un recurso de varios pines, ni un
+    vector a un pin suelto o a un reloj. Un recurso compuesto se conecta señal por señal.
+  \item \textbf{Dirección} (\metodo{checkDirection}, \lin{Mapper.java}{471}):
+\end{itemize}
+
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Puerto & Recurso \texttt{input} & Recurso \texttt{output} & Recurso \texttt{inout} \\
+\midrule
+\texttt{in} & sí & aviso (solo lee el pin) & sí \\
+\texttt{out} & \textbf{error}: la FPGA forzaría un pin que ya maneja la tarjeta & sí & sí \\
+\texttt{inout} & error & error & sí \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+  \item \textbf{Relojes}: solo admiten puertos \texttt{in} de un bit.
+  \item \textbf{Confianza} (\metodo{trust}, \lin{Mapper.java}{528}): el pin y su estándar,
+    la dirección del recurso y la frecuencia del reloj tienen que ser confiables. Si no, es
+    error; con \texttt{--allow-unverified} pasa a aviso y
+    \metodo{Mapping.unverified()} queda en \texttt{true}. Un pin sin nombre o sin estándar
+    no se usa nunca.
+  \item \textbf{Pines compartidos} (\metodo{checkSharedPins}, \lin{Mapper.java}{507}): dos
+    bits sobre el mismo pin físico es error. En la PYNQ-Z2, \texttt{ja[0]} y
+    \texttt{rpio\_04\_r} son el mismo pin, Y18.
+\end{itemize}
+
+Los problemas se guardan en un \texttt{LinkedHashSet}: el mismo mensaje sobre los ocho bits
+de un vector aparece una sola vez.
+
+\subsection{El resultado: \clase{Mapping}}
+
+Una \clase{Mapping.Assignment} por bit, en el orden de los puertos y de MSB a LSB, con el
+puerto, el nombre del bit (\texttt{led[3]}), el destino legible (\texttt{led[3]},
+\texttt{led4.r}, \texttt{sysclk}), el \clase{PinSpec} completo (pin, estándar, confianza,
+cita), el \clase{Clock} si el destino es un reloj, el origen (anotación o convención) y una
+explicación breve. \metodo{clocks()} (\lin{Mapping.java}{49}) da los relojes usados, que el
+backend necesitará para su \texttt{create\_clock}.
+
+%======================================================================
 \section{Recorridos por el código}
 \label{sec:flujos}
 
@@ -387,9 +640,9 @@ java -cp target/VHDLLearn-1.0-SNAPSHOT.jar com.vhdllearn.ufbr.cli.UfbrCli <args>
 \end{lstlisting}
     Con \texttt{java -jar ... <comando>}, \clase{App.main} ve argumentos
     (\lin{App.java}{16}) y llama a \metodo{UfbrCli.main}.
-  \item \metodo{UfbrCli.run} (\lin{UfbrCli.java}{59}) elige el comando con un
-    \texttt{switch}. \texttt{boards} e \texttt{import} se ejecutan dentro de
-    \metodo{usage} (\lin{UfbrCli.java}{95}), que convierte una
+  \item \metodo{UfbrCli.run} (\lin{UfbrCli.java}{70}) elige el comando con un
+    \texttt{switch}. \texttt{boards}, \texttt{import}, \texttt{ports} y \texttt{map} se
+    ejecutan dentro de \metodo{usage} (\lin{UfbrCli.java}{108}), que convierte una
     \clase{Args.UsageException} en mensaje y código~2.
   \item La base de tarjetas se elige así: \texttt{--boards-dir}, luego
     \texttt{-Dufbr.boards} o la variable \texttt{UFBR\_BOARDS}, y si no, la copia incluida
@@ -488,8 +741,41 @@ java -cp target/VHDLLearn-1.0-SNAPSHOT.jar com.vhdllearn.ufbr.cli.UfbrCli <args>
 \clase{ExternalTool.CATALOG} (\lin{ExternalTool.java}{33}), busca cada ejecutable con
 \clase{Executables} y, si lo encuentra, ejecuta sus argumentos de versión con 30~s de
 límite y se queda con la primera línea. \metodo{UfbrCli.doctor}
-(\lin{UfbrCli.java}{133}) imprime la lista agrupada por función. Las suites de los
+(\lin{UfbrCli.java}{151}) imprime la lista agrupada por función. Las suites de los
 fabricantes aparecen como «Suite del fabricante (opcional)».
+
+\subsection{\texttt{ufbr ports}}
+
+\begin{enumerate}
+  \item \metodo{PortsCommand.run} (\lin{PortsCommand.java}{34}) lee el archivo y crea el
+    analizador con la fábrica que recibe del CLI: con \texttt{--no-ghdl}, uno que nunca
+    encuentra GHDL.
+  \item \metodo{HdlAnalyzer.analyze} hace los tres pasos de la sección~\ref{sec:mapeo}.
+  \item Si hay entidad, se imprime en la salida estándar: nombre y línea, genéricos con su
+    valor por defecto y una tabla de puertos (nombre, dirección, bits, tipo, rango). Los
+    problemas van a la salida de error, seguidos de $\checkmark$ o $\times$ y de si se validó
+    con GHDL. Sale con~1 si hay errores.
+\end{enumerate}
+
+\subsection{\texttt{ufbr map}}
+
+\begin{enumerate}
+  \item \metodo{MapCommand.run} (\lin{MapCommand.java}{42}) exige \texttt{--board} (o
+    \texttt{-b}) y abre la base como \texttt{boards}, respetando \texttt{--boards-dir}. Si la
+    descripción de la tarjeta tiene errores, se para y los muestra: no se mapea contra una
+    tarjeta que no pasa \texttt{boards check}.
+  \item Analiza el VHDL con \clase{HdlAnalyzer} y lee las anotaciones con
+    \metodo{Annotation.parse}.
+  \item Si hay entidad, llama a \metodo{Mapper.map} (\lin{Mapper.java}{110}). Dentro,
+    \metodo{run} (\lin{Mapper.java}{126}) recorre los puertos: anotación entera, anotaciones
+    por bits o convención; después comprueba los pines compartidos.
+  \item Solo si no hay ningún error (\lin{MapCommand.java}{85}) imprime la tabla (bit,
+    dirección, recurso, pin, estándar, confianza, origen) y los relojes usados con su
+    frecuencia y su cita. Con errores no la imprime, para no mostrar como válida una
+    conexión que no lo es.
+  \item Si se usó algún dato no confiable gracias a \texttt{--allow-unverified}, termina
+    con un «$\triangle$~ATENCIÓN» en la salida de error.
+\end{enumerate}
 
 %======================================================================
 \section{Clases}
@@ -498,7 +784,7 @@ fabricantes aparecen como «Suite del fabricante (opcional)».
 \subsection{\clase{UfbrCli} y \clase{Args}}
 \begin{ficha}
 Rol & Punto de entrada del CLI. Decide el comando, define los códigos de salida y la ayuda. \\
-Estado & \texttt{out}, \texttt{err}, \texttt{ToolInventory} y la fábrica de \clase{BoardRepository}, todo inyectable para las pruebas. \\
+Estado & \texttt{out}, \texttt{err}, \texttt{ToolInventory}, la fábrica de \clase{BoardRepository} y la de \clase{HdlAnalyzer} (con o sin GHDL), todo inyectable para las pruebas. \\
 Métodos & \metodo{run(String[])}, \metodo{doctor}, \metodo{usage}, \metodo{printHelp}. \\
 Salida & 0 bien, 1 fallo, 2 error de uso, 3 no implementado. \\
 \clase{Args} & \metodo{parse} (\lin{Args.java}{35}): posicionales, \texttt{--op valor}, \texttt{--op=valor} y banderas. Rechaza opciones desconocidas o repetidas. \\
@@ -508,6 +794,12 @@ Salida & 0 bien, 1 fallo, 2 error de uso, 3 no implementado. \\
 \begin{ficha}
 Rol & Subcomandos \texttt{boards} (\texttt{list}, \texttt{show}, \texttt{check}) e \texttt{import}. \\
 Comunica & \clase{BoardRepository}, \clase{Importers}, \clase{BoardYaml}. Solo imprimen; no validan por su cuenta. \\
+\end{ficha}
+
+\subsection{\clase{PortsCommand} y \clase{MapCommand}}
+\begin{ficha}
+Rol & Subcomandos \texttt{ports} y \texttt{map}. Solo leen el archivo, encadenan \clase{HdlAnalyzer}, \clase{Annotation} y \clase{Mapper}, e imprimen. \\
+Opciones & \texttt{--no-ghdl} en los dos; \texttt{--board}/\texttt{-b}, \texttt{--boards-dir} y \texttt{--allow-unverified} en \texttt{map}. \\
 \end{ficha}
 
 \subsection{Modelo: \clase{Board}, \clase{Fpga}, \clase{Clock}, \clase{Resource}, \clase{PinSpec}, \clase{Fact}, \clase{Confidence}, \clase{Enums}}
@@ -560,6 +852,34 @@ Estado & Un objeto \clase{Run} por importación: puertos encontrados (en orden),
 Decisiones & Los comentarios de cada línea (\texttt{\#IO\_L..}, \texttt{Sch=..}) no se usan, porque hay archivos oficiales en los que están mal. Las propiedades distintas de pin y estándar (\texttt{PULLUP}, \texttt{DRIVE}) generan una nota y no se importan en v0.1. \texttt{\#\#NOTE...} y sus líneas de continuación no abren sección; una línea en blanco cierra la nota. \\
 \end{ficha}
 
+\subsection{\clase{ConstEval} (paquete \archivo{vhdl})}
+\begin{ficha}
+Rol & Calcula expresiones enteras constantes de VHDL sobre una lista de tokens del analizador léxico. \\
+Interfaz & \metodo{eval(List<Token>, Lookup)} (\lin{ConstEval.java}{52}); \metodo{eval(String, Function)} para pruebas; \metodo{text(tokens)} reconstruye el texto para los mensajes. \\
+\clase{Lookup} & \metodo{value(nombre)} y \metodo{attribute(nombre, atributo)} (\lin{ConstEval.java}{37}). Pueden devolver \texttt{null} (no se conoce) o lanzar \clase{Failure} con un motivo más preciso. \\
+Límites & No hay reales, funciones ni constantes de paquetes. Un desbordamiento es \clase{Failure}, no una excepción aritmética. \\
+\end{ficha}
+
+\subsection{\clase{Design} y \clase{VhdlParser}: lo nuevo}
+\begin{ficha}
+\clase{Design} & \clase{Range}, campos nuevos de \clase{Decl}, \clase{Generic}, \texttt{generics}, \texttt{notes}, \texttt{entityLine} y \texttt{entityEndLine} (líneas de \texttt{entity} y de su \texttt{;} final). \\
+\clase{VhdlParser} & \metodo{subtype} (\lin{VhdlParser.java}{187}) captura los tokens de la indicación de tipo; \metodo{typeInfo} y \metodo{declare} (\lin{VhdlParser.java}{295}) crean el \clase{Decl}; \metodo{parseGenerics} (\lin{VhdlParser.java}{467}) lee la lista de genéricos y, si no la entiende, vuelve atrás y la salta como antes. Las constantes enteras de la arquitectura se calculan al declararse (\lin{VhdlParser.java}{617}). \\
+\end{ficha}
+
+\subsection{\clase{HdlAnalyzer} y \clase{TopLevel}}
+\begin{ficha}
+Rol & VHDL \flecha{} entidad superior lista para mapear (sección~\ref{sec:mapeo}). \\
+Entrada & El código y el nombre del archivo para los mensajes. GHDL llega como \texttt{Supplier<Optional<GhdlRunner>>}: \texttt{GhdlRunner::locate} por defecto, \texttt{Optional::empty} para \texttt{--no-ghdl} y para las pruebas. \\
+\clase{TopLevel} & Registro con la entidad, su línea, los genéricos y los \clase{Port} (nombre, \clase{Direction} \texttt{IN}/\texttt{OUT}/\texttt{INOUT}, tipo, \clase{Range} o \texttt{null}, línea). \metodo{port(nombre)} no distingue mayúsculas. \\
+\end{ficha}
+
+\subsection{\clase{Annotation}, \clase{Mapper} y \clase{Mapping}}
+\begin{ficha}
+\clase{Annotation} & Registro (puerto o \texttt{null}, índice o \texttt{null}, recurso, línea) y su lector. Los errores de sintaxis se devuelven aparte y no detienen la lectura del resto. \\
+\clase{Mapper} & Un objeto por llamada a \metodo{map}: guarda la tarjeta, las opciones, las asignaciones y los problemas. Los destinos se representan con una interfaz sellada (\clase{ClockTarget}, \clase{ResourceTarget}, \clase{PinTarget}), así que el \texttt{switch} sobre ellos es exhaustivo. \\
+\clase{Mapping} & Resultado inmutable: \metodo{assignments}, \metodo{problems}, \metodo{unverified}, \metodo{ok}, \metodo{clocks}. Es la entrada del backend del hito~4. \\
+\end{ficha}
+
 \subsection{\clase{ExternalTool}, \clase{ToolInventory}, \clase{Executables}, \clase{ProcessRunner}}
 \begin{ficha}
 \clase{ExternalTool} & Catálogo neutral: ejecutable, función (\texttt{HDL\_FRONTEND}, \texttt{SYNTHESIS}, \texttt{PLACE\_AND\_ROUTE}, \texttt{BITSTREAM}, \texttt{PROGRAMMER}, \texttt{VENDOR\_SUITE}), argumentos de versión y descripción. \\
@@ -577,7 +897,38 @@ mvn package                     # compila, ejecuta las pruebas y genera el jar c
 ./ufbr boards --boards-dir boards   # usa el directorio del repositorio en vez de la copia del jar
 UFBR_BOARDS=/otra/base ./ufbr boards
 GHDL=/opt/ghdl/bin/ghdl ./ufbr doctor
+./ufbr ports top.vhd                # con GHDL; --no-ghdl para el analizador interno solo
+./ufbr map top.vhd --board pynq-z2  # --allow-unverified para aceptar datos no confiables
 \end{lstlisting}
+
+\subsection*{El flujo libre en esta máquina}
+
+Vivado no se puede instalar en esta máquina. El 2026-11-10 se instaló el flujo libre sin
+\texttt{sudo}, con apio~1.6.0 en un entorno virtual (\archivo{\textasciitilde/opt/apio-venv}),
+que descarga paquetes ya compilados en \archivo{\textasciitilde/.apio/packages/}:
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Paquete & Contiene \\
+\midrule
+\texttt{oss-cad-suite} 2026-09-15 (2,4~GB) & yosys~0.63 con el plugin \texttt{ghdl.so}, su propio GHDL~7.0-dev, nextpnr (\texttt{ice40}, \texttt{ecp5}, \texttt{himbaechel}...), icestorm, trellis, openFPGALoader~1.1.1 \\
+\texttt{openxc7} 2026-09-24 (870~MB) & nextpnr-xilinx, \texttt{fasm2frames}, \texttt{xc7frames2bit} y la base de datos de Project X-Ray; la chipdb de cada parte (136~MB para el xc7z020) se descarga en el primer \texttt{apio build} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{lstlisting}
+source ~/opt/fpga-libre.sh   # añade las herramientas al FINAL del PATH
+./ufbr doctor                # todo ✔ salvo las suites de fabricante
+\end{lstlisting}
+
+\begin{nota}[Dos GHDL]
+\archivo{fpga-libre.sh} añade las herramientas al final del \texttt{PATH} para que
+\texttt{ghdl} siga siendo el GHDL~6.0.0 del sistema, el que usa la GUI. El plugin
+\texttt{ghdl.so} de yosys va con el GHDL de oss-cad-suite; por eso la síntesis abierta tiene
+que usar el \texttt{yosys} de oss-cad-suite, no un \texttt{ghdl --synth} suelto.
+\end{nota}
 
 \begin{nota}[La copia del jar]
 Sin \texttt{--boards-dir}, el CLI usa la copia de \archivo{boards/} que \texttt{mvn
@@ -643,6 +994,40 @@ Añade el valor a \clase{Enums.ResourceKind}, al \texttt{enum} de \texttt{kind} 
 esquema y, si el importador debe reconocerlo, a \metodo{XdcImporter.kindOf} y
 \metodo{defaultDirection}.
 
+\subsection{Conectar un puerto que no sigue las convenciones}
+\begin{enumerate}
+  \item \texttt{./ufbr map top.vhd --board <id>} da el error y sugiere candidatos.
+  \item \texttt{./ufbr boards show <id>} lista los recursos con sus pines y su confianza.
+  \item Añade la anotación en la línea del puerto (\texttt{-- ufbr: resource=jb}) o en
+    cualquier otro comentario (\texttt{-- ufbr: port=x resource=jb}). Para un vector sobre
+    un recurso compuesto, un bit por anotación: \texttt{port=rgb(0) resource=led5.b}.
+\end{enumerate}
+
+\subsection{Agregar una convención}
+Los alias están en \texttt{CLOCK\_ALIASES} y \texttt{KIND\_ALIASES}
+(\lin{Mapper.java}{57}); el orden de las reglas, en \metodo{convention}. Una convención
+nueva no debe elegir nunca entre varios candidatos: si hay más de uno, tiene que dar el
+error que pide anotar. Añade un caso a \clase{MapperTest}, con la PYNQ-Z2 o con una
+tarjeta sintética (\metodo{board(...)} en la propia prueba).
+
+\subsection{Compilar a mano para la PYNQ-Z2 con el flujo libre}
+Hasta que llegue el backend del hito~4, esta secuencia (comprobada con un blinky y con un
+diseño de 12 bits) genera el bitstream. El XDC se escribe con los pines que da
+\texttt{ufbr map}:
+
+\begin{lstlisting}
+source ~/opt/fpga-libre.sh
+X=~/.apio/packages/openxc7; DB=$X/share/nextpnr/external/prjxray-db/zynq7
+yosys -m ghdl -p "ghdl --std=08 top.vhd -e top; synth_xilinx -arch xc7 -flatten -top top; write_json top.json"
+nextpnr-xilinx --chipdb $X/chipdb/xc7z020clg400.bin --xdc top.xdc --json top.json --fasm top.fasm
+fasm2frames --part xc7z020clg400-1 --db-root $DB top.fasm > top.frames
+xc7frames2bit --part_file $DB/xc7z020clg400-1/part.yaml --part_name xc7z020clg400-1 \
+    --frm_file top.frames --output_file top.bit
+\end{lstlisting}
+
+La chipdb hay que descargarla antes una vez (un \texttt{apio build} de cualquier proyecto
+con \texttt{board = pynq-z2} lo hace).
+
 \subsection{Cambiar el formato del YAML}
 Si el cambio es compatible (un campo opcional nuevo), modifica el esquema y el registro.
 Si no lo es, sube \texttt{schema\_version} y \clase{Board.SCHEMA\_VERSION} y migra los
@@ -652,8 +1037,9 @@ YAML de \archivo{boards/}.
 \section{Pruebas}
 \label{sec:pruebas}
 
-\texttt{mvn package} ejecuta 68 pruebas en unos 4~s. Ninguna necesita Vivado ni ninguna
-herramienta externa, salvo \clase{GhdlRunnerTest}, que se omite si no hay GHDL.
+\texttt{mvn package} ejecuta 120 pruebas en unos 8~s. Ninguna necesita Vivado ni ninguna
+herramienta externa, salvo \clase{GhdlRunnerTest} y tres de \clase{HdlAnalyzerTest}, que se
+omiten si no hay GHDL.
 
 \begin{center}
 \begin{tabularx}{\textwidth}{@{}lrX@{}}
@@ -664,7 +1050,11 @@ Clase & N.º & Qué comprueba \\
 \clase{SourceCitationsTest} & 9 & Pin o estándar que no está en la línea citada, subcadenas, frecuencia contra el periodo, SHA-256, archivo no declarado, línea inexistente, cita no comprobable \\
 \clase{XdcImporterTest} & 12 & XDC oficial de PYNQ-Z2 (reloj, LEDs, RGB, choque \texttt{a}/\texttt{a[]}); Basys~3 (formato sin llaves, notas de varias líneas); fixture con \texttt{<???>} (cada marca da \texttt{unknown} y un aviso con su línea); CRLF; stubs \\
 \clase{PynqZ2BoardTest} & 6 & Tarjeta real: sin avisos, datos principales, polaridad no inventada, cruce con \texttt{part0\_pins.xml}, golden contra el importador, copia del jar \\
-\clase{UfbrCliTest} & 15 & Ayuda, versión, códigos de salida, \texttt{doctor} con un localizador falso, \texttt{boards}, \texttt{check} de un YAML manipulado, \texttt{import} \\
+\clase{UfbrCliTest} & 22 & Ayuda, versión, códigos de salida, \texttt{doctor} con un localizador falso, \texttt{boards}, \texttt{check} de un YAML manipulado, \texttt{import}, \texttt{ports} y \texttt{map} (tabla, error sin tabla parcial, \texttt{--allow-unverified}, errores de uso) \\
+\clase{MapperTest} & 20 & Convenciones y alias sobre la PYNQ-Z2, vectores ascendentes y parciales, anotaciones enteras y por bits, errores de anotación, salida sobre un botón, índices y anchos que no encajan, Pmod~A contra Raspberry Pi, HDMI Tx con y sin \texttt{--allow-unverified}, ambigüedades y dirección \texttt{inferred} con tarjetas sintéticas \\
+\clase{HdlAnalyzerTest} & 11 & Puertos y bits de un blinky, \texttt{buffer}, tipos que no van a pines, genérico sin valor, errores dentro y fuera de la entidad, varias entidades; con GHDL: código correcto, error con su línea y columna, puerto con el rango de otro \\
+\clase{VhdlParserRangeTest} & 10 & Rangos con genéricos, constantes y atributos, \texttt{to}/\texttt{downto}, tipos con prefijo, genérico sin valor, constante de paquete, rango nulo, que \texttt{bus} y \texttt{messages} no cambien para la GUI, genéricos de VHDL-2008 \\
+\clase{ConstEvalTest} & 4 & Precedencia (incluido \texttt{-7 mod 3}), literales con base, \texttt{mod}/\texttt{rem} con signo comprobados con GHDL, rechazos \\
 \clase{ArchitectureTest} & 1 & \texttt{ufbr} no importa la GUI \\
 \clase{ExecutablesTest}, \clase{ProcessRunnerTest} & 7 & Búsqueda por prioridad, tiempo límite, truncado de la salida \\
 \clase{GhdlRunnerTest} & 3 & El refactor no cambió el comportamiento de GHDL en la GUI \\
@@ -696,7 +1086,19 @@ hay que añadirlo como segundo fixture.
   \item \textbf{Mensajes del esquema en inglés}: vienen del validador; UFBR añade el
     archivo y la línea.
   \item \textbf{Carga de unos 0,45~s}: casi todo es arrancar la JVM y cargar Jackson y el
-    esquema (ver el informe).
+    esquema (ver el informe). \texttt{ufbr map} tarda unos 0,8~s porque carga y comprueba
+    la tarjeta.
+  \item \textbf{Constantes de paquetes}: un ancho que dependa de una constante de otro
+    archivo (\texttt{use work.pkg.all}) no se calcula y el puerto se rechaza. Haría falta
+    analizar varios archivos.
+  \item \textbf{Entidad superior}: es la primera del archivo. Si el archivo trae también un
+    testbench delante, hay que reordenarlo.
+  \item \textbf{Puertos \texttt{integer}}: se rechazan aunque tengan rango, porque el orden
+    y el número de bits los decide la síntesis.
+  \item \textbf{Polaridad}: es \texttt{unknown} en la PYNQ-Z2, así que el mapeo no invierte
+    nunca una señal activa a nivel bajo.
+  \item \textbf{HDMI Tx}: ahora el mapeo lo bloquea; solo se puede usar con
+    \texttt{--allow-unverified}.
 \end{itemize}
 
 \end{document}

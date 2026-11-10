@@ -25,9 +25,10 @@ Todo vive en `com.vhdllearn.ufbr`, dentro del repositorio de VHDLLearn, pero
 | `ufbr.board` | Carga y validación: `BoardLoader` (YAML → esquema → reglas → citas), `BoardSchema`, `BoardValidator`, `SourceCitations`, `BoardRepository` |
 | `ufbr.importer` | `Importer` (interfaz), `XdcImporter`, stubs `PendingImporter` (PDF, board files de Vivado, LiteX) |
 | `ufbr.tools` | Catálogo neutral de herramientas externas e inventario (`ufbr doctor`) |
-| `ufbr.cli` | `UfbrCli` y subcomandos (`boards`, `import`, `doctor`) |
+| `ufbr.hdl` | `HdlAnalyzer` (VHDL → `TopLevel`: entidad superior, genéricos y puertos con dirección y ancho; valida con GHDL si está) |
+| `ufbr.cli` | `UfbrCli` y subcomandos (`boards`, `import`, `ports`, `doctor`) |
 | `util` | `Executables` (buscar programas) y `ProcessRunner` (ejecutar con tiempo límite); los comparte `ghdl.GhdlRunner` |
-| *(pendiente)* `ufbr.hdl`, `ufbr.mapping`, `ufbr.backend`, `ufbr.hw` | Puertos del top, mapeo, backends, detección y programación |
+| *(pendiente)* `ufbr.mapping`, `ufbr.backend`, `ufbr.hw` | Mapeo, backends, detección y programación |
 
 ## Modelo de datos
 
@@ -102,6 +103,42 @@ Si dos documentos oficiales dicen cosas distintas de un mismo pin, ese pin se
 marca `unknown` y `source` cita las dos líneas. En PYNQ-Z2 pasa con los 8 pines
 de HDMI Tx: el XDC dice `TMDS_33` y `part0_pins.xml` dice `LVCMOS33`
 (`PynqZ2BoardTest` lo vigila).
+
+## Entidad superior (`ufbr.hdl`)
+
+`HdlAnalyzer.analyze(código, "top.vhd")` hace tres pasos:
+
+1. **Analizador propio** (`vhdl.VhdlParser`, el mismo de la GUI): extrae la
+   entidad, los genéricos con su valor por defecto y cada puerto con su tipo y
+   su `Design.Range` (`left`, `right`, `downto`/`to`; `msb == left`). Los
+   límites los calcula `vhdl.ConstEval`: enteros con base (`16#FF#`), `+ - * /
+   mod rem ** abs` con la precedencia de VHDL (`-7 mod 3 == -1`), genéricos y
+   constantes enteras ya calculados, y `x'length/'high/'low/'left/'right`,
+   `x'range/'reverse_range` de señales (no de otros puertos: VHDL no lo
+   permite en la lista de puertos). Lo que no puede calcular (constantes de un
+   paquete, funciones) **no lo adivina**: lo anota en `Decl.rangeProblem`.
+2. **GHDL** (`ghdl -s --std=08 -fsynopsys`), si está instalado: es quien
+   decide si el código es VHDL correcto; sus errores salen con
+   `archivo:línea:columna`.
+3. **Reglas de UFBR**: solo `std_logic`, `std_ulogic`, `bit` y sus vectores
+   (`*_vector`, `signed`, `unsigned`) se llevan a pines; cada vector necesita un
+   ancho fijo y no nulo.
+
+Los errores del analizador propio dentro de la entidad cuentan siempre; los
+del resto del archivo (que el analizador no entiende todo VHDL) solo como
+avisos y solo si no hay GHDL.
+
+Compatibilidad con la GUI: `Decl` conserva su constructor y su `bus`; los
+problemas de rango y de genéricos van a `Decl.rangeProblem`,
+`Generic.problem` y `Design.notes`, nunca a `Design.messages`, así que la GUI
+muestra exactamente lo mismo que antes del hito 2.
+
+`TopLevel.Port.bits()` da el nombre de cada bit de MSB a LSB (`led[3]` …
+`led[0]`; un `std_logic_vector(0 downto 0)` es `led[0]`, no `led`). Es la forma
+de XDC, PCF y LPF, y la que produce `yosys -m ghdl`; ojo, `ghdl --synth
+--out=verilog` en cambio convierte el vector de 1 bit en escalar.
+
+`ufbr ports <top.vhd> [--no-ghdl]` muestra el resultado.
 
 ## Importadores
 

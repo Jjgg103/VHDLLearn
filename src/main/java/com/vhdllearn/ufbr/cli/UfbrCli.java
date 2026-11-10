@@ -1,6 +1,7 @@
 package com.vhdllearn.ufbr.cli;
 
 import com.vhdllearn.ufbr.board.BoardRepository;
+import com.vhdllearn.ufbr.hdl.HdlAnalyzer;
 import com.vhdllearn.ufbr.tools.ExternalTool;
 import com.vhdllearn.ufbr.tools.ToolInventory;
 import java.io.PrintStream;
@@ -38,6 +39,8 @@ public final class UfbrCli {
     private final ToolInventory inventory;
     /** Base de tarjetas según {@code --boards-dir} (vacío = la estándar). */
     private final Function<Optional<String>, BoardRepository> boards;
+    /** Analizador de VHDL; el argumento es {@code true} con --no-ghdl. */
+    private final Function<Boolean, HdlAnalyzer> analyzers;
 
     public UfbrCli(PrintStream out, PrintStream err, ToolInventory inventory) {
         this(out, err, inventory, dir -> dir.map(d -> BoardRepository.fromDirectory(Path.of(d)))
@@ -46,10 +49,18 @@ public final class UfbrCli {
 
     public UfbrCli(PrintStream out, PrintStream err, ToolInventory inventory,
                    Function<Optional<String>, BoardRepository> boards) {
+        this(out, err, inventory, boards,
+                noGhdl -> noGhdl ? new HdlAnalyzer(Optional::empty) : new HdlAnalyzer());
+    }
+
+    public UfbrCli(PrintStream out, PrintStream err, ToolInventory inventory,
+                   Function<Optional<String>, BoardRepository> boards,
+                   Function<Boolean, HdlAnalyzer> analyzers) {
         this.out = out;
         this.err = err;
         this.inventory = inventory;
         this.boards = boards;
+        this.analyzers = analyzers;
     }
 
     public static void main(String[] args) {
@@ -75,6 +86,7 @@ public final class UfbrCli {
             case "doctor" -> doctor(rest);
             case "boards" -> usage(() -> new BoardsCommand(out, err, boards).run(rest));
             case "import" -> usage(() -> new ImportCommand(out, err).run(rest));
+            case "ports" -> usage(() -> new PortsCommand(out, err, analyzers).run(rest));
             default -> {
                 if (PENDING.containsKey(cmd)) {
                     err.println("ufbr: el comando '" + cmd + "' todavía no está implementado ("
@@ -117,6 +129,8 @@ public final class UfbrCli {
                                          Valida esquema, reglas y citas de las fuentes
                   import <archivo> --id <id> [--as <ruta-citada>] [--url <url>] [-o <salida.yaml>]
                                          Genera un borrador de tarjeta desde un XDC master
+                  ports <top.vhd> [--no-ghdl]
+                                         Muestra la entidad superior: genéricos y puertos con su ancho
                   doctor                 Muestra qué herramientas (libres y de fabricante) hay instaladas
                   version                Muestra la versión
                   help                   Muestra esta ayuda

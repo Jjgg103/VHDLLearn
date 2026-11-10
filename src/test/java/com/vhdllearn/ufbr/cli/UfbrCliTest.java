@@ -141,6 +141,39 @@ class UfbrCliTest {
         Path pdf = Files.writeString(tmp.resolve("manual.pdf"), "%PDF");
         assertEquals(UfbrCli.EXIT_NOT_IMPLEMENTED, run("import", pdf.toString(), "--id", "x"));
     }
+
+    @Test
+    void portsMuestraLaEntidadSuperior(@TempDir Path tmp) throws IOException {
+        Path f = tmp.resolve("top.vhd");
+        Files.writeString(f, """
+                library ieee; use ieee.std_logic_1164.all;
+                entity top is
+                  generic (W : integer := 4);
+                  port (clk : in std_logic; led : out std_logic_vector(W-1 downto 0));
+                end;
+                architecture a of top is begin led <= (others => clk); end;
+                """);
+        assertEquals(UfbrCli.EXIT_OK, run("ports", f.toString(), "--no-ghdl"), err());
+        assertTrue(out().contains("Entidad superior: top"), out());
+        assertTrue(out().matches("(?s).*led\\s+out\\s+4\\s+std_logic_vector\\s+3 downto 0.*"), out());
+        assertTrue(out().contains("5 bit(s) en total"), out());
+        assertTrue(err().contains("sin validar con GHDL"), err());
+    }
+
+    @Test
+    void portsFallaConUnPuertoSinAncho(@TempDir Path tmp) throws IOException {
+        Path f = tmp.resolve("top.vhd");
+        Files.writeString(f, "entity top is port (n : in integer); end;\n");
+        assertEquals(UfbrCli.EXIT_FAILURE, run("ports", f.toString(), "--no-ghdl"));
+        assertTrue(err().contains(f + ":1: error: el puerto 'n' es de tipo 'integer'"), err());
+    }
+
+    @Test
+    void portsErroresDeUso(@TempDir Path tmp) {
+        assertEquals(UfbrCli.EXIT_USAGE, run("ports"));
+        assertEquals(UfbrCli.EXIT_FAILURE, run("ports", tmp.resolve("no-existe.vhd").toString()));
+    }
+
 }
 
 /** Valida un YAML contra el esquema sin comprobar citas (el borrador cita rutas temporales). */

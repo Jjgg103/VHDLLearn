@@ -45,12 +45,13 @@ código `06e75ee`), 68 tests en verde. Detalles en `ufbr_guia_tecnica.pdf` y
 
 ## Siguientes hitos
 
-1. **Hito 2. Parser de VHDL**
-   - Extender `VhdlParser`/`Design.Decl` con el rango (`msb`, `lsb`,
-     `downto`/`to`) sin romper la GUI.
-   - Resolver genéricos con valor por defecto en los anchos.
-   - Validar con `GhdlRunner.check()` si GHDL está instalado.
-   - Errores con línea.
+1. ~~**Hito 2. Parser de VHDL**~~ **cerrado el 2026-11-10** (`ufbr.hdl`,
+   `vhdl.ConstEval`, `ufbr ports`; 96 tests). Rangos, genéricos, constantes y
+   atributos; validación con GHDL; errores con `archivo:línea[:columna]`.
+   Comprobado: la GUI ve lo mismo que antes en un corpus de 4 archivos, y los
+   anchos coinciden con `ghdl --synth` en 2 diseños con genéricos encadenados.
+   Queda fuera: constantes de paquetes propios (`use work.pkg.all`), que exigiría
+   analizar varios archivos; la entidad superior es la primera del archivo.
 2. **Hito 3. Mapeo**
    - Convenciones (`clk`, `led`, `sw`, `btn`, `rgb`, `uart_*`) y anotaciones
      `-- ufbr: port=... resource=...`.

@@ -65,6 +65,8 @@ public class MainWindow extends JFrame {
     private javax.swing.Action wavesAction;
     private final JLabel statusBar = new JLabel(" ");
     private final JFileChooser fileChooser = new JFileChooser();
+    private FpgaConnectionsDialog fpgaDialog;
+    private final javax.swing.Action fpgaAction = action("Conexiones FPGA...", e -> openFpgaConnections());
 
     public MainWindow() {
         super(APP_NAME);
@@ -86,10 +88,13 @@ public class MainWindow extends JFrame {
         verticalSplit.setResizeWeight(0.75);
         verticalSplit.setContinuousLayout(true);
         verticalSplit.setOneTouchExpandable(true);
-        // JSplitPane reserva F6 (cambiar de panel); se libera para "Ver ondas".
+        // JSplitPane reserva F6 (cambiar de panel) y F8 (redimensionar); se liberan para
+        // "Ver ondas" y "Conexiones FPGA".
         for (JSplitPane sp : new JSplitPane[]{splitPane, verticalSplit}) {
-            sp.getInputMap(JSplitPane.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
-                    .put(KeyStroke.getKeyStroke(KeyEvent.VK_F6, 0), "none");
+            for (int key : new int[]{KeyEvent.VK_F6, KeyEvent.VK_F8}) {
+                sp.getInputMap(JSplitPane.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+                        .put(KeyStroke.getKeyStroke(key, 0), "none");
+            }
         }
         getContentPane().add(verticalSplit, BorderLayout.CENTER);
         getContentPane().add(statusBar, BorderLayout.SOUTH);
@@ -156,6 +161,11 @@ public class MainWindow extends JFrame {
         bar.add(editMenu);
 
         bar.add(createGhdlMenu());
+
+        JMenu fpgaMenu = new JMenu("FPGA");
+        fpgaMenu.setMnemonic(KeyEvent.VK_F);
+        fpgaMenu.add(fkey(fpgaAction, KeyEvent.VK_F8));
+        bar.add(fpgaMenu);
 
         return bar;
     }
@@ -258,7 +268,19 @@ public class MainWindow extends JFrame {
         console.addAction(bCheck);
         console.addAction(bSim);
         console.addAction(bWave);
+        JButton bFpga = GhdlConsolePanel.button("FPGA", "Ver las conexiones USB y reconocer la tarjeta FPGA (F8)",
+                this::openFpgaConnections);
+        console.addAction(bFpga);
         return m;
+    }
+
+    /** Abre (o trae al frente) la ventana de conexiones FPGA. */
+    private void openFpgaConnections() {
+        if (fpgaDialog == null || !fpgaDialog.isDisplayable()) {
+            fpgaDialog = new FpgaConnectionsDialog(this);
+        }
+        fpgaDialog.setVisible(true);
+        fpgaDialog.toFront();
     }
 
     private static JMenuItem fkey(javax.swing.Action a, int key) {

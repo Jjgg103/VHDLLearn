@@ -29,7 +29,8 @@ Todo vive en `com.vhdllearn.ufbr`, dentro del repositorio de VHDLLearn, pero
 | `ufbr.mapping` | `Annotation` (comentarios `-- ufbr:`), `Mapper` (convenciones, reglas de dirección, confianza y pines compartidos) y `Mapping` (un `Assignment` por bit) |
 | `ufbr.cli` | `UfbrCli` y subcomandos (`boards`, `import`, `ports`, `map`, `doctor`) |
 | `util` | `Executables` (buscar programas) y `ProcessRunner` (ejecutar con tiempo límite); los comparte `ghdl.GhdlRunner` |
-| *(pendiente)* `ufbr.backend`, `ufbr.hw` | Backends, detección y programación |
+| `ufbr.hw` | `UsbScanner` (lee `/sys/bus/usb/devices`, sin permisos), `OpenFpgaLoader` (catálogos `--list-cables`/`--list-fpga` y `--detect`), `BoardRecognizer` (chip → tarjetas candidatas), `KnownProbes` (`~/.config/ufbr/probes.json`) |
+| *(pendiente)* `ufbr.backend` | Backends y programación |
 
 ## Modelo de datos
 
@@ -186,6 +187,33 @@ Reglas:
 tabla (bit, dirección, recurso, pin, estándar, confianza, origen) y los relojes
 usados con su frecuencia. Si hay errores no imprime la tabla, para no mostrar
 como válida una conexión que no lo es.
+
+## Detección (`ufbr.hw`)
+
+La usan `ufbr detect` y la ventana **FPGA → Conexiones FPGA** (F8, o el botón «FPGA»)
+de la GUI.
+
+- **USB**: `UsbScanner` lee `/sys/bus/usb/devices` (VID:PID, fabricante, producto,
+  serie, bus:dispositivo). No abre nada.
+- **Adaptador JTAG**: un VID:PID que coincide con un cable de
+  `openFPGALoader --list-cables`. El mismo FT2232 (`0403:6010`) lo usan 15 cables, así
+  que el cable **no se elige solo**: la GUI pone primero los que aparecen en el nombre
+  del dispositivo («digilent» en «Digilent Adept USB Device») pero el usuario elige,
+  porque el cable decide qué patillas mueve el adaptador.
+- **Reconocer**: `openFPGALoader -c <cable> --busdev-num B:D --detect` solo lee los
+  IDCODE. Antes se comprueba que `/dev/bus/usb/BBB/DDD` sea escribible; si no, se
+  explica cómo instalar la regla udev oficial (`99-openfpgaloader.rules` de v1.1.1).
+- **Tarjeta**: `BoardRecognizer` busca en la base las tarjetas cuyo `fpga.device`
+  coincide con el modelo leído. JTAG identifica el chip, no la tarjeta: con varias
+  candidatas decide el usuario. Un ARM Cortex-A9 en la cadena es el procesador de la Zynq.
+- **Conocida (verde)**: solo cuando el usuario confirma la tarjeta; se guarda en
+  `~/.config/ufbr/probes.json` con la clave `VID:PID#serie` (o `VID:PID@puerto` si el
+  adaptador no tiene serie).
+
+Los formatos de salida son los de openFPGALoader v1.1.1 (`src/main.cpp`, líneas
+406-427); las listas de las pruebas son capturas reales. `--detect` no se ha probado
+con una placa: su formato sale del código fuente. Para probar sin placa:
+`-Dufbr.usb.sysfs=...`, `-Dufbr.usb.devroot=...` y `-DopenFPGALoader.path=...`.
 
 ## Importadores
 

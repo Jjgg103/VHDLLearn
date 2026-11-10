@@ -2,6 +2,9 @@ package com.vhdllearn.ufbr.cli;
 
 import com.vhdllearn.ufbr.board.BoardRepository;
 import com.vhdllearn.ufbr.hdl.HdlAnalyzer;
+import com.vhdllearn.ufbr.hw.KnownProbes;
+import com.vhdllearn.ufbr.hw.OpenFpgaLoader;
+import com.vhdllearn.ufbr.hw.UsbScanner;
 import com.vhdllearn.ufbr.tools.ExternalTool;
 import com.vhdllearn.ufbr.tools.ToolInventory;
 import java.io.PrintStream;
@@ -31,7 +34,6 @@ public final class UfbrCli {
     /** Comandos previstos para v0.1 que todavía no existen, con el hito que los trae. */
     private static final Map<String, String> PENDING = Map.of(
             "build", "hito 4",
-            "detect", "hito 6",
             "program", "hito 6");
 
     private final PrintStream out;
@@ -88,6 +90,8 @@ public final class UfbrCli {
             case "import" -> usage(() -> new ImportCommand(out, err).run(rest));
             case "ports" -> usage(() -> new PortsCommand(out, err, analyzers).run(rest));
             case "map" -> usage(() -> new MapCommand(out, err, boards, analyzers).run(rest));
+            case "detect" -> usage(() -> new DetectCommand(out, err, boards, UsbScanner::scan,
+                    OpenFpgaLoader::locate, KnownProbes::standard).run(rest));
             default -> {
                 if (PENDING.containsKey(cmd)) {
                     err.println("ufbr: el comando '" + cmd + "' todavía no está implementado ("
@@ -135,6 +139,9 @@ public final class UfbrCli {
                   map <top.vhd> --board <id> [--allow-unverified] [--no-ghdl]
                                          Asigna cada bit de la entidad superior a un pin de la tarjeta
                                          (por nombre o con anotaciones -- ufbr: port=... resource=...)
+                  detect [--all] [--busdev <bus:dev> --cable <cable>]
+                                         Lista los USB y marca los adaptadores JTAG; con --busdev lee la
+                                         cadena JTAG (openFPGALoader) y propone la tarjeta
                   doctor                 Muestra qué herramientas (libres y de fabricante) hay instaladas
                   version                Muestra la versión
                   help                   Muestra esta ayuda
@@ -143,7 +150,6 @@ public final class UfbrCli {
 
                 Previstos en v0.1 (aún no disponibles):
                   build <top.vhd> --board <id> [--dry-run] [--program] [--allow-unverified]
-                  detect                 Identifica la FPGA conectada y la tarjeta candidata
                   program <bitstream> --board <id>
                 """.formatted(VERSION).stripTrailing());
     }

@@ -43,6 +43,15 @@ código `06e75ee`), 68 tests en verde. Detalles en `ufbr_guia_tecnica.pdf` y
       para resolver los 8 pines de HDMI Tx (el XDC dice `TMDS_33` y
       `part0_pins.xml` dice `LVCMOS33`).
 
+- [ ] **Para usar la ventana «Conexiones FPGA» con una placa real** (una vez, con sudo):
+      ```
+      sudo curl -fsSL -o /etc/udev/rules.d/99-openfpgaloader.rules \
+          https://raw.githubusercontent.com/trabucayre/openFPGALoader/v1.1.1/99-openfpgaloader.rules
+      sudo udevadm control --reload-rules && sudo udevadm trigger
+      ```
+      Después, conectar la placa, F8 → elegir el cable → Reconocer. Comprobar que la
+      salida real de `--detect` coincide con la del código fuente (HwTest.DETECT_ZYNQ).
+
 ## Siguientes hitos
 
 1. ~~**Hito 2. Parser de VHDL**~~ **cerrado el 2026-11-10** (`ufbr.hdl`,
@@ -64,7 +73,8 @@ código `06e75ee`), 68 tests en verde. Detalles en `ufbr_guia_tecnica.pdf` y
    - Usar `read_vhdl -vhdl2008`, para coincidir con `ghdl --std=08`.
 4. **Hito 5. Ejecución y lectura de los informes**
    - Contrastar el parser de logs con logs reales.
-5. **Hito 6. `detect` y `program`**
+5. **Hito 6. `detect` y `program`** — `detect` y la ventana «Conexiones FPGA» de la
+   GUI hechos el 2026-11-10 (sin probar con placa); falta `program`.
    - openFPGALoader por defecto.
    - Sacar los IDCODE de una fuente citada (p. ej. `openFPGALoader --list-fpga`),
      nunca de memoria.

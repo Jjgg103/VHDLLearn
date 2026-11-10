@@ -1,0 +1,129 @@
+package com.vhdllearn.ufbr.cli;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vhdllearn.ufbr.board.BoardRepository;
+import com.vhdllearn.ufbr.hw.KnownProbes;
+import com.vhdllearn.ufbr.hw.OpenFpgaLoader;
+import com.vhdllearn.ufbr.hw.UsbDevice;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * {@code ufbr detect} con un openFPGALoader falso: un script que devuelve las
+ * listas reales de v1.1.1 y una cadena JTAG con el formato de esa versión.
+ */
+class DetectCommandTest {
+
+    private final ByteArrayOutputStream out = new ByteArrayOutputStream();
+    private final ByteArrayOutputStream err = new ByteArrayOutputStream();
+
+    private static final UsbDevice CAM = new UsbDevice("3-7", 3, 2, "0408", "4033", "Quanta", "Camera", null, false);
+    private static final UsbDevice HUB = new UsbDevice("usb1", 1, 1, "1d6b", "0002", "Linux", "xHCI", null, true);
+
+    private Path fakeTool(Path dir) throws IOException {
+        Path fx = Path.of("src/test/resources/ufbr/openfpgaloader").toAbsolutePath();
+        Path s = dir.resolve("openFPGALoader");
+        Files.writeString(s, """
+                #!/bin/sh
+                case "$*" in
+                  *--list-cables*) cat %s/list-cables-v1.1.1.txt;;
+                  *--list-fpga*) cat %s/list-fpga-v1.1.1.txt;;
+                  *--detect*) printf 'index 0:\\n\\tidcode   0x4ba00477\\n\\ttype     ARM cortex A9\\n\\tirlength 4\\nindex 1:\\n\\tidcode 0x3727093\\n\\tmanufacturer xilinx\\n\\tfamily zynq\\n\\tmodel  xc7z020\\n\\tirlength 6\\n';;
+                esac
+                """.formatted(fx, fx));
+        Files.setPosixFilePermissions(s, PosixFilePermissions.fromString("rwxr-xr-x"));
+        return s;
+    }
+
+    private int run(Path tmp, List<UsbDevice> devs, boolean tool, String... args) throws Exception {
+        Optional<OpenFpgaLoader> t = tool ? Optional.of(new OpenFpgaLoader(fakeTool(tmp))) : Optional.empty();
+        KnownProbes kp = new KnownProbes(tmp.resolve("probes.json"));
+        return new DetectCommand(new PrintStream(out, true, StandardCharsets.UTF_8),
+                new PrintStream(err, true, StandardCharsets.UTF_8),
+                dir -> BoardRepository.fromDirectory(Path.of("boards")), () -> devs, () -> t, () -> kp)
+                .run(List.of(args));
+    }
+
+    private String out() {
+        return out.toString(StandardCharsets.UTF_8);
+    }
+
+    private String err() {
+        return err.toString(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void listaYMarcaLosAdaptadoresJtag(@TempDir Path tmp) throws Exception {
+        UsbDevice ftdi = new UsbDevice("3-1", 3, 7, "0403", "6010", "Digilent", "Adept", "S1", false);
+        assertEquals(UfbrCli.EXIT_OK, run(tmp, List.of(HUB, CAM, ftdi), true));
+        assertTrue(out().contains("adaptador JTAG (bus_blaster"), out());
+        assertTrue(out().contains("digilent"), out());
+        assertTrue(!out().contains("xHCI"), "los concentradores solo con --all");
+        assertTrue(out().matches("(?s).*3:2\\s+0408:4033\\s+Camera \\(Quanta\\)\\s*\\n.*"), out());
+    }
+
+    @Test
+    void reconoceLaPynqZ2(@TempDir Path tmp) throws Exception {
+        Path dev = Files.createDirectories(tmp.resolve("dev/003"));
+        Files.createFile(dev.resolve("007"));
+        String old = System.getProperty("ufbr.usb.devroot");
+        System.setProperty("ufbr.usb.devroot", tmp.resolve("dev").toString());
+        try {
+            UsbDevice ftdi = new UsbDevice("3-1", 3, 7, "0403", "6010", "Digilent", "Adept", "S1", false);
+            assertEquals(UfbrCli.EXIT_OK, run(tmp, List.of(ftdi), true, "--busdev", "3:7", "--cable", "digilent"),
+                    err());
+            assertTrue(out().contains("$ openFPGALoader -c digilent --busdev-num 3:7 --detect"), out());
+            assertTrue(out().contains("1: xc7z020 (xilinx zynq, 0x03727093)"), out());
+            assertTrue(out().contains("procesador ARM"), out());
+            assertTrue(out().contains("pynq-z2  PYNQ-Z2  (xc7z020clg400-1)"), out());
+        } finally {
+            if (old == null) {
+                System.clearProperty("ufbr.usb.devroot");
+            } else {
+                System.setProperty("ufbr.usb.devroot", old);
+            }
+        }
+    }
+
+    @Test
+    void sinPermisoNoEjecutaNada(@TempDir Path tmp) throws Exception {
+        UsbDevice ftdi = new UsbDevice("3-1", 3, 7, "0403", "6010", "Digilent", "Adept", "S1", false);
+        String old = System.getProperty("ufbr.usb.devroot");
+        System.setProperty("ufbr.usb.devroot", tmp.resolve("no-existe").toString());
+        try {
+            assertEquals(UfbrCli.EXIT_FAILURE, run(tmp, List.of(ftdi), true, "--busdev", "3:7", "--cable", "digilent"));
+            assertTrue(err().contains("regla udev"), err());
+            assertTrue(out().isEmpty(), out());
+        } finally {
+            if (old == null) {
+                System.clearProperty("ufbr.usb.devroot");
+            } else {
+                System.setProperty("ufbr.usb.devroot", old);
+            }
+        }
+    }
+
+    @Test
+    void erroresDeUso(@TempDir Path tmp) throws Exception {
+        UsbDevice ftdi = new UsbDevice("3-1", 3, 7, "0403", "6010", "Digilent", "Adept", "S1", false);
+        Args.UsageException e = assertThrows(Args.UsageException.class,
+                () -> run(tmp, List.of(ftdi), true, "--busdev", "3:7"));
+        assertTrue(e.getMessage().contains("digilent"), "sugiere los cables que coinciden: " + e.getMessage());
+        assertThrows(Args.UsageException.class, () -> run(tmp, List.of(ftdi), true, "--busdev", "3:7", "--cable", "nope"));
+        assertThrows(Args.UsageException.class, () -> run(tmp, List.of(ftdi), true, "--cable", "digilent"));
+        assertEquals(UfbrCli.EXIT_FAILURE, run(tmp, List.of(ftdi), true, "--busdev", "9:9", "--cable", "digilent"));
+        assertEquals(UfbrCli.EXIT_FAILURE, run(tmp, List.of(ftdi), false, "--busdev", "3:7", "--cable", "digilent"));
+    }
+}

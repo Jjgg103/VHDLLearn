@@ -6,11 +6,23 @@ código `06e75ee`), 68 tests en verde. Detalles en `ufbr_guia_tecnica.pdf` y
 
 ## Lo que tienes que hacer tú
 
-- [ ] **Instalar el flujo libre.** Hace falta tu contraseña de sudo:
-      ```
-      sudo apt install -y yosys yosys-plugin-ghdl nextpnr-ice40 fpga-icestorm nextpnr-ecp5 fpga-trellis openfpgaloader
-      ```
-      Comprueba con `./ufbr doctor`.
+- [x] **Instalar el flujo libre** (2026-11-10, sin sudo, con apio 1.6.0 en
+      `~/opt/apio-venv`): oss-cad-suite 2026-09-15 (yosys 0.63 + `ghdl.so`,
+      nextpnr ice40/ecp5/himbaechel, icestorm, trellis, openFPGALoader 1.1.1)
+      y openXC7 2026-09-24 (nextpnr-xilinx, fasm2frames, xc7frames2bit) en
+      `~/.apio/packages/`. Activar con `source ~/opt/fpga-libre.sh` (añade al
+      final del PATH para no tapar `/usr/bin/ghdl` 6.0.0). `./ufbr doctor`:
+      todo ✔ salvo las suites de fabricante.
+      - Verificado: blinky VHDL → `hardware.bit` de xc7z020clg400-1 (PYNQ-Z2)
+        por dos rutas: `ghdl --synth --out=verilog` + apio, y
+        `yosys -m ghdl` → nextpnr-xilinx → fasm2frames → xc7frames2bit.
+        El FASM configura solo las IOB de H16 (entrada) y R14 (salida).
+      - Sin probar en placa. Para programar por USB sin root hará falta una
+        regla udev (sudo) cuando haya tarjeta.
+      - Para el hito 4: `ghdl --synth --out=verilog` aplana `std_logic_vector(0
+        downto 0)` a un puerto escalar (`led`, no `led[0]`); con `yosys -m ghdl`
+        se conserva `led[0]`. El backend abierto debe usar la segunda ruta, con
+        el yosys de oss-cad-suite (su `ghdl.so` va con su propio GHDL 7.0-dev).
 - [ ] **Conseguir `pynq_c.xdc`** (material del curso con `<???>`). Hoy se prueba
       con un fixture sintético.
 - [ ] **Decidir**:
@@ -22,9 +34,11 @@ código `06e75ee`), 68 tests en verde. Detalles en `ufbr_guia_tecnica.pdf` y
   - [ ] ¿Tienes una placa iCE40 o ECP5 (iCEBreaker, ULX3S...) para probar el
         flujo 100 % libre? Para la PYNQ-Z2 y la Basys 3 (serie 7) el flujo
         libre depende de openXC7, que es menos maduro.
-  - [ ] ¿Vas a instalar Vivado en esta máquina (versión) o en otra? Sin Vivado
-        ni openXC7, el criterio «produce un bitstream de PYNQ-Z2» no se puede
-        verificar aquí.
+  - [x] ~~¿Vas a instalar Vivado?~~ **No se puede instalar Vivado** (2026-11-10).
+        El backend Vivado queda como generador de Tcl/XDC sin verificación
+        local; el bitstream de PYNQ-Z2 / Basys 3 depende de openXC7
+        (nextpnr-xilinx + Project X-Ray), que no está en los repos de
+        Debian/Kali y hay que instalar aparte.
 - [ ] **Opcional**: el esquemático de la PYNQ-Z2, o una medición en la placa,
       para resolver los 8 pines de HDMI Tx (el XDC dice `TMDS_33` y
       `part0_pins.xml` dice `LVCMOS33`).

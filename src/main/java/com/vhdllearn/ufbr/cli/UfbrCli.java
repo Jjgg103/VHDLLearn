@@ -5,6 +5,7 @@ import com.vhdllearn.ufbr.hdl.HdlAnalyzer;
 import com.vhdllearn.ufbr.hw.KnownProbes;
 import com.vhdllearn.ufbr.hw.OpenFpgaLoader;
 import com.vhdllearn.ufbr.hw.UsbScanner;
+import com.vhdllearn.ufbr.store.BoardService;
 import com.vhdllearn.ufbr.tools.ExternalTool;
 import com.vhdllearn.ufbr.tools.ToolInventory;
 import java.io.PrintStream;
@@ -43,6 +44,8 @@ public final class UfbrCli {
     private final Function<Optional<String>, BoardRepository> boards;
     /** Analizador de VHDL; el argumento es {@code true} con --no-ghdl. */
     private final Function<Boolean, HdlAnalyzer> analyzers;
+    /** Tarjetas instaladas y catálogo de internet; el argumento es {@code true} con --offline. */
+    private final Function<Boolean, BoardService> services;
 
     public UfbrCli(PrintStream out, PrintStream err, ToolInventory inventory) {
         this(out, err, inventory, dir -> dir.map(d -> BoardRepository.fromDirectory(Path.of(d)))
@@ -58,11 +61,19 @@ public final class UfbrCli {
     public UfbrCli(PrintStream out, PrintStream err, ToolInventory inventory,
                    Function<Optional<String>, BoardRepository> boards,
                    Function<Boolean, HdlAnalyzer> analyzers) {
+        this(out, err, inventory, boards, analyzers,
+                offline -> offline ? BoardService.standardOffline() : BoardService.standard());
+    }
+
+    public UfbrCli(PrintStream out, PrintStream err, ToolInventory inventory,
+                   Function<Optional<String>, BoardRepository> boards,
+                   Function<Boolean, HdlAnalyzer> analyzers, Function<Boolean, BoardService> services) {
         this.out = out;
         this.err = err;
         this.inventory = inventory;
         this.boards = boards;
         this.analyzers = analyzers;
+        this.services = services;
     }
 
     public static void main(String[] args) {
@@ -86,12 +97,12 @@ public final class UfbrCli {
                 yield EXIT_OK;
             }
             case "doctor" -> doctor(rest);
-            case "boards" -> usage(() -> new BoardsCommand(out, err, boards).run(rest));
+            case "boards" -> usage(() -> new BoardsCommand(out, err, boards, services).run(rest));
             case "import" -> usage(() -> new ImportCommand(out, err).run(rest));
             case "ports" -> usage(() -> new PortsCommand(out, err, analyzers).run(rest));
-            case "map" -> usage(() -> new MapCommand(out, err, boards, analyzers).run(rest));
+            case "map" -> usage(() -> new MapCommand(out, err, boards, analyzers, services).run(rest));
             case "detect" -> usage(() -> new DetectCommand(out, err, boards, UsbScanner::scan,
-                    OpenFpgaLoader::locate, KnownProbes::standard).run(rest));
+                    OpenFpgaLoader::locate, KnownProbes::standard, services).run(rest));
             default -> {
                 if (PENDING.containsKey(cmd)) {
                     err.println("ufbr: el comando '" + cmd + "' todavía no está implementado ("
@@ -132,26 +143,40 @@ public final class UfbrCli {
                   boards show <id>       Muestra una tarjeta: FPGA, relojes, recursos y confianza de cada dato
                   boards check [<id>|<archivo.yaml>...] [--verbose]
                                          Valida esquema, reglas y citas de las fuentes
+                  boards search <texto>  Busca en el catálogo de internet (LiteX-boards): nombre o chip
+                  boards install <id>... Descarga e instala tarjetas del catálogo (se mantienen)
+                  boards remove <id>...  Desinstala tarjetas descargadas
+                  boards keep <id>...    Mantiene tarjetas instaladas (no se borran solas)
+                  boards unkeep <id>...  Deja que UFBR las borre cuando no se usen
+                  boards prune           Desinstala ya las tarjetas que no se mantienen
+                  boards update          Vuelve a descargar el catálogo
                   import <archivo> --id <id> [--as <ruta-citada>] [--url <url>] [-o <salida.yaml>]
-                                         Genera un borrador de tarjeta desde un XDC master
+                                         Genera un borrador de tarjeta desde un XDC master o una
+                                         plataforma de LiteX-boards (.py)
                   ports <top.vhd> [--no-ghdl]
                                          Muestra la entidad superior: genéricos y puertos con su ancho
                   map <top.vhd> --board <id> [--allow-unverified] [--no-ghdl]
                                          Asigna cada bit de la entidad superior a un pin de la tarjeta
                                          (por nombre o con anotaciones -- ufbr: port=... resource=...)
-                  detect [--all] [--busdev <bus:dev> --cable <cable>]
+                  detect [--all] [--busdev <bus:dev> --cable <cable>] [--offline]
                                          Lista los USB y marca los adaptadores JTAG; con --busdev lee la
-                                         cadena JTAG (openFPGALoader) y propone la tarjeta
+                                         cadena JTAG (openFPGALoader) y propone la tarjeta, buscándola
+                                         en internet si no está instalada
                   doctor                 Muestra qué herramientas (libres y de fabricante) hay instaladas
                   version                Muestra la versión
                   help                   Muestra esta ayuda
 
                 Opción común: --boards-dir <dir> usa otra base de tarjetas (también UFBR_BOARDS).
 
+                Tarjetas: UFBR no trae cientos de tarjetas. Las descarga del catálogo de
+                LiteX-boards cuando reconoce una (detect) o cuando se nombra (map --board), y
+                borra las descargadas que dejan de usarse, salvo las que se mantienen (keep).
+                Se guardan en %s.
+
                 Previstos en v0.1 (aún no disponibles):
                   build <top.vhd> --board <id> [--dry-run] [--program] [--allow-unverified]
                   program <bitstream> --board <id>
-                """.formatted(VERSION).stripTrailing());
+                """.formatted(VERSION, BoardService.dataDir()).stripTrailing());
     }
 
     private int doctor(List<String> args) {

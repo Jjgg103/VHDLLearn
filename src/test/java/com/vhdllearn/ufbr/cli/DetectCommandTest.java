@@ -1,10 +1,13 @@
 package com.vhdllearn.ufbr.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vhdllearn.ufbr.board.BoardRepository;
+import com.vhdllearn.ufbr.store.BoardService;
+import com.vhdllearn.ufbr.store.BoardServiceTest;
 import com.vhdllearn.ufbr.hw.KnownProbes;
 import com.vhdllearn.ufbr.hw.OpenFpgaLoader;
 import com.vhdllearn.ufbr.hw.UsbDevice;
@@ -125,5 +128,34 @@ class DetectCommandTest {
         assertThrows(Args.UsageException.class, () -> run(tmp, List.of(ftdi), true, "--cable", "digilent"));
         assertEquals(UfbrCli.EXIT_FAILURE, run(tmp, List.of(ftdi), true, "--busdev", "9:9", "--cable", "digilent"));
         assertEquals(UfbrCli.EXIT_FAILURE, run(tmp, List.of(ftdi), false, "--busdev", "3:7", "--cable", "digilent"));
+    }
+
+    @Test
+    void siNoHayTarjetaInstaladaLaDescargaDeInternet(@TempDir Path tmp) throws Exception {
+        Path dev = Files.createDirectories(tmp.resolve("dev/003"));
+        Files.createFile(dev.resolve("007"));
+        BoardService svc = BoardService.at(tmp.resolve("data"), new BoardServiceTest.FakeNet());
+        String old = System.getProperty("ufbr.usb.devroot");
+        System.setProperty("ufbr.usb.devroot", tmp.resolve("dev").toString());
+        try {
+            UsbDevice ftdi = new UsbDevice("3-1", 3, 7, "0403", "6010", "Digilent", "Adept", "S1", false);
+            Optional<OpenFpgaLoader> t = Optional.of(new OpenFpgaLoader(fakeTool(tmp)));
+            KnownProbes kp = new KnownProbes(tmp.resolve("probes.json"));
+            int code = new DetectCommand(new PrintStream(out, true, StandardCharsets.UTF_8),
+                    new PrintStream(err, true, StandardCharsets.UTF_8),
+                    dir -> svc.store().repository(), () -> List.of(ftdi), () -> t, () -> kp, offline -> svc)
+                    .run(List.of("--busdev", "3:7", "--cable", "digilent"));
+            assertEquals(UfbrCli.EXIT_OK, code, err());
+            assertTrue(out().contains("Descargando tul-pynq-z2"), out());
+            assertTrue(out().contains("tul-pynq-z2  tul pynq z2  (xc7z020clg400-1)"), out());
+            assertTrue(svc.store().isInstalled("tul-pynq-z2"));
+            assertFalse(svc.store().get("tul-pynq-z2").orElseThrow().keep(), "la descargó UFBR: no se mantiene");
+        } finally {
+            if (old == null) {
+                System.clearProperty("ufbr.usb.devroot");
+            } else {
+                System.setProperty("ufbr.usb.devroot", old);
+            }
+        }
     }
 }

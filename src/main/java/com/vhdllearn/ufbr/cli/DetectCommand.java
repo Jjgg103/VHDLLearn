@@ -1,10 +1,13 @@
 package com.vhdllearn.ufbr.cli;
 
 import com.vhdllearn.ufbr.board.BoardRepository;
+import com.vhdllearn.ufbr.store.BoardService;
+import com.vhdllearn.ufbr.store.LitexCatalog;
 import com.vhdllearn.ufbr.hw.BoardRecognizer;
 import com.vhdllearn.ufbr.hw.KnownProbes;
 import com.vhdllearn.ufbr.hw.OpenFpgaLoader;
 import com.vhdllearn.ufbr.hw.UsbDevice;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.util.List;
@@ -30,22 +33,31 @@ final class DetectCommand {
     private final Supplier<List<UsbDevice>> usb;
     private final Supplier<Optional<OpenFpgaLoader>> tool;
     private final Supplier<KnownProbes> known;
+    /** Catálogo de internet, o {@code null} para no consultarlo. */
+    private final Function<Boolean, BoardService> services;
 
     DetectCommand(PrintStream out, PrintStream err, Function<Optional<String>, BoardRepository> boards,
                   Supplier<List<UsbDevice>> usb, Supplier<Optional<OpenFpgaLoader>> tool,
                   Supplier<KnownProbes> known) {
+        this(out, err, boards, usb, tool, known, null);
+    }
+
+    DetectCommand(PrintStream out, PrintStream err, Function<Optional<String>, BoardRepository> boards,
+                  Supplier<List<UsbDevice>> usb, Supplier<Optional<OpenFpgaLoader>> tool,
+                  Supplier<KnownProbes> known, Function<Boolean, BoardService> services) {
         this.out = out;
         this.err = err;
         this.boards = boards;
         this.usb = usb;
         this.tool = tool;
         this.known = known;
+        this.services = services;
     }
 
     int run(List<String> argv) throws Args.UsageException {
-        Args a = Args.parse(argv, Set.of("busdev", "cable", "c", "boards-dir"), Set.of("all"));
+        Args a = Args.parse(argv, Set.of("busdev", "cable", "c", "boards-dir"), Set.of("all", "offline"));
         if (!a.positional.isEmpty()) {
-            throw new Args.UsageException("uso: ufbr detect [--all] [--busdev <bus:dev> --cable <cable>]");
+            throw new Args.UsageException("uso: ufbr detect [--all] [--busdev <bus:dev> --cable <cable>] [--offline]");
         }
         Optional<OpenFpgaLoader> ofl = tool.get();
         List<OpenFpgaLoader.Cable> cables = ofl.map(OpenFpgaLoader::listCables).orElse(List.of());
@@ -85,17 +97,57 @@ final class DetectCommand {
             err.println(det.output().strip());
             return UfbrCli.EXIT_FAILURE;
         }
-        BoardRecognizer.Recognition rec = BoardRecognizer.recognize(det.chain(), boards.apply(a.option("boards-dir")));
+        BoardRepository repo = boards.apply(a.option("boards-dir"));
+        BoardRecognizer.Recognition rec = BoardRecognizer.recognize(det.chain(), repo);
         out.println("Cadena JTAG:");
         det.chain().forEach(d -> out.println("  " + d.index() + ": " + d.describe()));
         rec.notes().forEach(n -> out.println("• " + n));
-        if (rec.candidates().isEmpty()) {
-            out.println("Ninguna tarjeta de la base lleva ese chip.");
+
+        List<LitexCatalog.Entry> remote = List.of();
+        boolean online = services != null && !a.flag("offline") && a.option("boards-dir").isEmpty();
+        BoardService svc = online ? services.apply(false) : null;
+        if (online) {
+            try {
+                if (svc.catalog().isEmpty()) {
+                    out.println("Descargando el catálogo de " + LitexCatalog.REPOSITORY + " (≈1,3 MB, una sola vez)...");
+                }
+                remote = svc.remoteCandidates(det.chain());
+            } catch (IOException ex) {
+                out.println("• No se pudo consultar el catálogo de internet: " + ex.getMessage());
+            }
+        }
+        if (rec.candidates().isEmpty() && remote.size() == 1) {
+            // un único candidato en internet: se descarga y se usa
+            LitexCatalog.Entry e = remote.getFirst();
+            try {
+                out.println("Descargando " + e.id() + " de " + LitexCatalog.REPOSITORY + "...");
+                svc.install(e.id(), false);
+                List<String> removed = svc.use(e.id());
+                if (!removed.isEmpty()) {
+                    out.println("Desinstaladas las tarjetas descargadas que ya no se usan: " + String.join(", ", removed));
+                }
+                rec = BoardRecognizer.recognize(det.chain(), repo);
+                remote = List.of();
+            } catch (IOException ex) {
+                err.println("ufbr: no se pudo instalar " + e.id() + ": " + ex.getMessage());
+            }
+        }
+        if (rec.candidates().isEmpty() && remote.isEmpty()) {
+            out.println("Ninguna tarjeta conocida lleva ese chip.");
             return UfbrCli.EXIT_FAILURE;
         }
-        out.println("Tarjetas candidatas:");
-        rec.candidates().forEach(x -> out.println("  " + x.board().id() + "  " + x.name() + "  ("
-                + x.board().fpga().part().value() + (x.exact() ? "" : ", coincidencia parcial") + ")"));
+        if (!rec.candidates().isEmpty()) {
+            out.println("Tarjetas candidatas:");
+            rec.candidates().forEach(x -> out.println("  " + x.board().id() + "  " + x.name() + "  ("
+                    + x.board().fpga().part().value() + (x.exact() ? "" : ", coincidencia parcial") + ")"));
+        }
+        if (!remote.isEmpty()) {
+            out.println((rec.candidates().isEmpty() ? "En internet (" : "Además, en internet (") + LitexCatalog.REPOSITORY
+                    + ") hay " + remote.size() + " tarjeta(s) con ese chip:");
+            remote.forEach(x -> out.println("  " + x.id() + "  (" + x.part() + (x.summary().isEmpty() ? "" : "; "
+                    + x.summary()) + ")"));
+            out.println("Instala la tuya con: ufbr boards install <id>");
+        }
         return UfbrCli.EXIT_OK;
     }
 

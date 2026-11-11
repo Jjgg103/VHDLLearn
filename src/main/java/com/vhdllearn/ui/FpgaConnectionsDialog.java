@@ -6,6 +6,8 @@ import com.vhdllearn.ufbr.hw.KnownProbes;
 import com.vhdllearn.ufbr.hw.OpenFpgaLoader;
 import com.vhdllearn.ufbr.hw.UsbDevice;
 import com.vhdllearn.ufbr.hw.UsbScanner;
+import com.vhdllearn.ufbr.store.BoardService;
+import com.vhdllearn.ufbr.store.LitexCatalog;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -45,7 +47,10 @@ import javax.swing.SwingWorker;
 /**
  * Ventana «Conexiones FPGA»: lista los dispositivos USB del equipo y, para el
  * seleccionado, permite leer su cadena JTAG con openFPGALoader y reconocer la
- * tarjeta con la base de UFBR.
+ * tarjeta con la base de UFBR. Si la tarjeta no está instalada, la busca en el
+ * catálogo de internet (LiteX-boards) y la descarga al elegirla; las
+ * descargadas que dejan de usarse se borran salvo que se marquen para
+ * mantenerse (botón «Tarjetas instaladas...»).
  *
  * <p>Colores de la lista:
  * <ul>
@@ -88,7 +93,10 @@ public final class FpgaConnectionsDialog extends JDialog {
     private final JComboBox<String> cable = new JComboBox<>();
     private final JButton recognize = new JButton("Reconocer");
     private final JTextArea result = new JTextArea();
-    private final JComboBox<BoardRecognizer.Candidate> candidates = new JComboBox<>();
+    /** {@link BoardRecognizer.Candidate} (ya instalada) o {@link LitexCatalog.Entry} (en internet). */
+    private final JComboBox<Object> candidates = new JComboBox<>();
+    private final BoardService service = BoardService.standard();
+    private InstalledBoardsDialog boardsDialog;
     private final JButton rememberBtn = new JButton("Recordar esta tarjeta");
     private final JButton forgetBtn = new JButton("Olvidar");
 
@@ -164,10 +172,16 @@ public final class FpgaConnectionsDialog extends JDialog {
         JButton refresh = new JButton("Actualizar");
         refresh.addActionListener(e -> refresh());
         row.add(refresh);
-        row.add(Box.createHorizontalStrut(8));
-        row.add(showHubs);
+        row.add(Box.createHorizontalStrut(6));
+        JButton boards = new JButton("Tarjetas instaladas...");
+        boards.setToolTipText("Elegir qué tarjetas se mantienen instaladas, añadir tarjetas desde internet "
+                + "y borrar las que no se usan");
+        boards.addActionListener(e -> openBoards());
+        row.add(boards);
         south.add(Box.createVerticalStrut(4));
         south.add(row);
+        showHubs.setAlignmentX(Component.LEFT_ALIGNMENT);
+        south.add(showHubs);
         toolLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         toolLabel.setForeground(new Color(0x6B7280));
         south.add(toolLabel);
@@ -258,6 +272,8 @@ public final class FpgaConnectionsDialog extends JDialog {
                 if (v instanceof BoardRecognizer.Candidate cand) {
                     setText(cand.name() + " (" + cand.board().id() + ")" + (cand.exact() ? "" : " — coincidencia parcial")
                             + (cand.trusted() ? "" : " — dato no verificado"));
+                } else if (v instanceof LitexCatalog.Entry e) {
+                    setText(e.name() + " (" + e.id() + ") — se descargará de internet");
                 } else {
                     setText("—");
                 }
@@ -489,7 +505,8 @@ public final class FpgaConnectionsDialog extends JDialog {
     private void updateButtons() {
         Row r = list.getSelectedValue();
         recognize.setEnabled(r != null && ofl.isPresent() && selectedCable() != null);
-        rememberBtn.setEnabled(r != null && candidates.getSelectedItem() instanceof BoardRecognizer.Candidate
+        Object sel = candidates.getSelectedItem();
+        rememberBtn.setEnabled(r != null && (sel instanceof BoardRecognizer.Candidate || sel instanceof LitexCatalog.Entry)
                 && r.dev().equals(lastRecognized));
         forgetBtn.setEnabled(r != null && r.status() == Status.KNOWN);
     }
@@ -539,20 +556,22 @@ public final class FpgaConnectionsDialog extends JDialog {
             result.setText(sb.toString());
             return;
         }
-        BoardRecognizer.Recognition rec = BoardRecognizer.recognize(det.chain(), BoardRepository.standard());
+        BoardRecognizer.Recognition rec = BoardRecognizer.recognize(det.chain(), service.repository());
         sb.append("Cadena JTAG:\n");
         det.chain().forEach(c -> sb.append("  ").append(c.index()).append(": ").append(c.describe()).append("\n"));
         sb.append("\n");
         rec.notes().forEach(n -> sb.append("• ").append(n).append("\n"));
         if (rec.candidates().isEmpty()) {
-            sb.append("\nNinguna tarjeta de la base de UFBR lleva ese chip.\n");
+            sb.append("\nNinguna tarjeta instalada lleva ese chip.\n");
         } else {
-            sb.append("\nTarjetas candidatas de la base de UFBR:\n");
+            sb.append("\nTarjetas instaladas con ese chip:\n");
             rec.candidates().forEach(c -> sb.append("  ").append(c.name()).append(" (").append(c.board().id())
                     .append("), FPGA ").append(c.board().fpga().part().value()).append("\n"));
-            sb.append(rec.candidates().size() == 1
-                    ? "\nSi es tu tarjeta, pulsa «Recordar esta tarjeta» y la próxima vez aparecerá en verde.\n"
-                    : "\nElige la tuya en «Tarjeta» y pulsa «Recordar esta tarjeta».\n");
+        }
+        boolean anyFpga = det.chain().stream().anyMatch(OpenFpgaLoader.ChainDevice::isFpga);
+        if (anyFpga) {
+            sb.append("\nBuscando más tarjetas con ese chip en internet (").append(LitexCatalog.REPOSITORY)
+                    .append(")...\n");
         }
         result.setText(sb.toString());
         result.setCaretPosition(0);
@@ -560,17 +579,75 @@ public final class FpgaConnectionsDialog extends JDialog {
         lastRecognition = rec;
         lastRecognized = d;
         lastCable = cab;
-        DefaultComboBoxModel<BoardRecognizer.Candidate> m = new DefaultComboBoxModel<>();
+        DefaultComboBoxModel<Object> m = new DefaultComboBoxModel<>();
         rec.candidates().forEach(m::addElement);
         candidates.setModel(m);
         if (rec.candidates().size() != 1) {
             candidates.setSelectedIndex(-1);
         }
+        if (anyFpga) {
+            searchOnline(det, rec);
+        } else {
+            result.append(advice(rec.candidates().size(), 0));
+        }
+    }
+
+    /** Busca en el catálogo de internet las tarjetas con el chip leído (en segundo plano). */
+    private void searchOnline(OpenFpgaLoader.DetectResult det, BoardRecognizer.Recognition rec) {
+        BoardRecognizer.Recognition expected = rec;
+        new SwingWorker<List<LitexCatalog.Entry>, Void>() {
+            @Override
+            protected List<LitexCatalog.Entry> doInBackground() throws Exception {
+                return service.remoteCandidates(det.chain());
+            }
+
+            @Override
+            protected void done() {
+                if (lastRecognition != expected) {
+                    return;                  // ya se reconoció otra cosa
+                }
+                List<LitexCatalog.Entry> remote = List.of();
+                try {
+                    remote = get();
+                } catch (ExecutionException ex) {
+                    result.append("No se pudo consultar internet: " + ex.getCause().getMessage() + "\n");
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+                if (!remote.isEmpty()) {
+                    result.append("En internet hay " + remote.size() + " tarjeta(s) más con ese chip:\n");
+                    for (LitexCatalog.Entry e : remote) {
+                        result.append("  " + e.name() + " (" + e.id() + "), FPGA " + e.part()
+                                + (e.summary().isEmpty() ? "" : "; " + e.summary()) + "\n");
+                    }
+                } else {
+                    result.append("En internet no hay otras tarjetas con ese chip.\n");
+                }
+                DefaultComboBoxModel<Object> m = (DefaultComboBoxModel<Object>) candidates.getModel();
+                remote.forEach(m::addElement);
+                // solo se preselecciona si hay una única candidata en total
+                candidates.setSelectedIndex(m.getSize() == 1 ? 0 : -1);
+                result.append(advice(expected.candidates().size(), remote.size()));
+                updateButtons();
+            }
+        }.execute();
+    }
+
+    private static String advice(int local, int remote) {
+        int n = local + remote;
+        if (n == 0) {
+            return "\nNo se conoce ninguna tarjeta con ese chip. Si sabes cuál es, búscala en «Tarjetas instaladas...».\n";
+        }
+        return n == 1
+                ? "\nSi es tu tarjeta, pulsa «Recordar esta tarjeta»" + (remote == 1 ? " (se descargará)" : "")
+                + " y la próxima vez aparecerá en verde.\n"
+                : "\nElige la tuya en «Tarjeta» y pulsa «Recordar esta tarjeta».\n";
     }
 
     private void rememberSelected() {
         Row r = list.getSelectedValue();
-        if (r == null || lastRecognition == null || !(candidates.getSelectedItem() instanceof BoardRecognizer.Candidate c)) {
+        Object sel = candidates.getSelectedItem();
+        if (r == null || lastRecognition == null || sel == null) {
             return;
         }
         UsbDevice d = r.dev();
@@ -582,15 +659,65 @@ public final class FpgaConnectionsDialog extends JDialog {
                 return;
             }
         }
+        if (sel instanceof BoardRecognizer.Candidate c) {
+            remember(d, c.board().id(), c.fpga());
+        } else if (sel instanceof LitexCatalog.Entry e) {
+            OpenFpgaLoader.ChainDevice fpga = lastRecognition.chain().stream()
+                    .filter(x -> x.isFpga() && e.matchesModel(x.model())).findFirst().orElse(null);
+            rememberBtn.setEnabled(false);
+            result.append("\nDescargando " + e.id() + " de " + LitexCatalog.REPOSITORY + "...\n");
+            new SwingWorker<Void, Void>() {
+                @Override
+                protected Void doInBackground() throws Exception {
+                    service.install(e.id(), false);
+                    return null;
+                }
+
+                @Override
+                protected void done() {
+                    try {
+                        get();
+                        result.append("✔ Instalada.\n");
+                        remember(d, e.id(), fpga);
+                    } catch (ExecutionException ex) {
+                        result.append("No se pudo instalar: " + ex.getCause().getMessage() + "\n");
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                    }
+                    updateButtons();
+                }
+            }.execute();
+        }
+    }
+
+    /** Guarda la asociación adaptador → tarjeta y desinstala las descargadas que ya no se usan. */
+    private void remember(UsbDevice d, String boardId, OpenFpgaLoader.ChainDevice fpga) {
         try {
-            known.remember(d, new KnownProbes.Known(c.board().id(), lastCable,
-                    c.fpga().idcode() == null ? null : String.format("0x%08x", c.fpga().idcode()),
-                    c.fpga().model(), LocalDate.now().toString()));
+            known.remember(d, new KnownProbes.Known(boardId, lastCable,
+                    fpga == null || fpga.idcode() == null ? null : String.format("0x%08x", fpga.idcode()),
+                    fpga == null ? null : fpga.model(), LocalDate.now().toString()));
+            List<String> removed = service.use(boardId);
+            if (!removed.isEmpty()) {
+                result.append("\nSe desinstalaron las tarjetas descargadas que no usabas: " + String.join(", ", removed)
+                        + ".\nPara conservar varias, márcalas en «Tarjetas instaladas...».\n");
+            }
             fillList();
+            if (boardsDialog != null && boardsDialog.isDisplayable()) {
+                boardsDialog.reload();
+            }
         } catch (java.io.IOException ex) {
-            JOptionPane.showMessageDialog(this, "No se pudo guardar en " + known.file() + ":\n" + ex.getMessage(),
+            JOptionPane.showMessageDialog(this, "No se pudo guardar:\n" + ex.getMessage(),
                     "Recordar tarjeta", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    /** Abre (o trae al frente) la ventana «Tarjetas instaladas». */
+    private void openBoards() {
+        if (boardsDialog == null || !boardsDialog.isDisplayable()) {
+            boardsDialog = new InstalledBoardsDialog(this, service, this::fillList);
+        }
+        boardsDialog.setVisible(true);
+        boardsDialog.toFront();
     }
 
     private void forgetSelected() {

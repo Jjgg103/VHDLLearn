@@ -416,7 +416,7 @@ public final class XdcImporter implements Importer {
         return ResourceKind.OTHER;
     }
 
-    static Direction defaultDirection(ResourceKind k) {
+    public static Direction defaultDirection(ResourceKind k) {
         return switch (k) {
             case LED, RGB_LED, SEVEN_SEGMENT -> Direction.OUTPUT;
             case BUTTON, SWITCH -> Direction.INPUT;
@@ -430,7 +430,7 @@ public final class XdcImporter implements Importer {
     }
 
     /** Identificador válido para el modelo: minúsculas, dígitos, '_' y '-'. */
-    static String sanitize(String name) {
+    public static String sanitize(String name) {
         String s = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_-]", "_");
         return s.isEmpty() || !Character.isLetter(s.charAt(0)) ? "p_" + s : s;
     }

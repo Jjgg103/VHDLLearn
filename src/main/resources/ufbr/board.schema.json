@@ -150,7 +150,7 @@
         "index": { "type": "integer", "minimum": 0 },
         "signal": { "type": "string", "pattern": "^[a-z0-9_]+$" },
         "pin": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_]+$" },
-        "iostandard": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_]+$" },
+        "iostandard": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_][A-Za-z0-9_. -]*$" },
         "confidence": { "$ref": "#/$defs/confidence" },
         "source": { "type": ["string", "null"] }
       },

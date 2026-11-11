@@ -10,7 +10,7 @@ public final class Importers {
     public static final List<Importer> ALL = List.of(
             new XdcImporter(),
             PendingImporter.VIVADO_BOARD,
-            PendingImporter.LITEX,
+            new com.vhdllearn.ufbr.litex.LitexImporter(),
             PendingImporter.PDF);
 
     private Importers() {

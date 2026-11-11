@@ -34,6 +34,13 @@ public final class SourceCitations {
     static final Pattern CITATION = Pattern.compile("^(?<file>[^\\s:]+\\.[A-Za-z0-9]+):(?<lines>\\d+(?:,\\d+)*)$");
     private static final Pattern PERIOD = Pattern.compile("-period\\s+([0-9]+(?:\\.[0-9]+)?)");
     private static final Pattern FREQ_ATTR = Pattern.compile("(?i)frequency\"?\\s+value=\"(\\d+)\"");
+    /**
+     * Periodo en ns de una plataforma LiteX: {@code default_clk_period = 1e9/125e6} o
+     * {@code add_period_constraint(..., 1e9/12e6)}.
+     */
+    private static final Pattern LITEX_PERIOD = Pattern.compile(
+            "(?:default_clk_period\\s*=|add_period_constraint\\(.*,)\\s*([0-9][0-9_.]*(?:[eE][+-]?\\d+)?)"
+                    + "(?:\\s*/\\s*([0-9][0-9_.]*(?:[eE][+-]?\\d+)?))?\\s*\\)?\\s*(?:#.*)?$", Pattern.MULTILINE);
 
     private final Function<String, Optional<byte[]>> files;
     private final Map<String, List<String>> cache = new HashMap<>();
@@ -140,8 +147,15 @@ public final class SourceCitations {
         }
         Matcher m = PERIOD.matcher(text.get());
         Matcher a = FREQ_ATTR.matcher(text.get());
+        Matcher lx = LITEX_PERIOD.matcher(text.get());
         boolean ok;
-        if (m.find()) {
+        if (lx.find()) {
+            double ns = Double.parseDouble(lx.group(1).replace("_", ""));
+            if (lx.group(2) != null) {
+                ns /= Double.parseDouble(lx.group(2).replace("_", ""));
+            }
+            ok = ns > 0 && Math.abs(1e9 / ns - f.value()) <= f.value() * 1e-4;
+        } else if (m.find()) {
             double hz = 1e9 / Double.parseDouble(m.group(1));
             // los periodos se escriben redondeados (83.333 ns para 12 MHz): tolerancia del 0,01 %
             ok = Math.abs(hz - f.value()) <= f.value() * 1e-4;

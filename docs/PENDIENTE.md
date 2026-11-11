@@ -1,105 +1,174 @@
 # UFBR: pendiente para la próxima sesión
 
-Estado al 2026-11-09: rama `ufbr-v0.1`, hitos 0 y 1 cerrados (último commit de
-código `06e75ee`), 68 tests en verde. Detalles en `ufbr_guia_tecnica.pdf` y
-`ufbr_informe_tecnico.pdf`.
+## Objetivo
+
+Conectar **cualquier** tarjeta FPGA, que UFBR la reconozca sin que el usuario
+sepa cuál es, y ejecutar en ella su VHDL con herramientas libres. La PYNQ-Z2
+y la Basys 3 son solo las tarjetas de prueba, no el objetivo.
+
+Para que funcione con cualquier tarjeta sin que el programa pese mucho, UFBR
+no trae cientos de tarjetas: las **descarga de internet cuando hacen falta**
+y **borra las descargadas que dejan de usarse**, salvo las que el usuario
+marca para mantener.
+
+Límite físico: ninguna tarjeta dice por sí sola qué pin va a qué LED. Por JTAG
+se identifica el **chip**; los pines tienen que salir de una base de datos.
+«Cualquier tarjeta» significa en la práctica «cualquier tarjeta de una base
+grande que se llena sola», y para las que no estén, al menos reconocer el chip.
+
+## Estado al 2026-11-11
+
+Rama `ufbr-v0.1`, 156 tests en verde.
+
+- Hitos 0 a 3 cerrados (modelo de tarjeta, citas con SHA-256, parser de VHDL,
+  mapeo de puertos a pines). Detalles en `ufbr_guia_tecnica.pdf` y
+  `ufbr_informe_tecnico.pdf` (todavía no cubren lo de esta sesión).
+- `detect` y la ventana «Conexiones FPGA» (F8) **probados con una placa real el
+  2026-11-11**: una PYNQ-Z1 (adaptador Digilent Adept 0403:6010, serie
+  003017A93A09; cadena JTAG ARM Cortex-A9 0x4ba00477 + xc7z020 0x03727093, igual
+  que `HwTest.DETECT_ZYNQ`). No hizo falta la regla udev: el nodo ya era `rw` para
+  todos. El chip da 12 candidatas; al elegir `digilent-pynq-z1` se descargó y quedó
+  recordada (fila verde). Sus LED, interruptores y botones coinciden pin a pin con
+  `boards/Pynq-Z1/base/vivado/constraints/base.xdc` del proyecto PYNQ de Xilinx
+  (tag v2.7.0, SHA-256 d0484b75…).
+- **Nuevo (2026-11-11): catálogo de tarjetas de internet** (ver hito C).
 
 ## Lo que tienes que hacer tú
 
 - [x] **Instalar el flujo libre** (2026-11-10, sin sudo, con apio 1.6.0 en
-      `~/opt/apio-venv`): oss-cad-suite 2026-09-15 (yosys 0.63 + `ghdl.so`,
-      nextpnr ice40/ecp5/himbaechel, icestorm, trellis, openFPGALoader 1.1.1)
-      y openXC7 2026-09-24 (nextpnr-xilinx, fasm2frames, xc7frames2bit) en
-      `~/.apio/packages/`. Activar con `source ~/opt/fpga-libre.sh` (añade al
-      final del PATH para no tapar `/usr/bin/ghdl` 6.0.0). `./ufbr doctor`:
-      todo ✔ salvo las suites de fabricante.
-      - Verificado: blinky VHDL → `hardware.bit` de xc7z020clg400-1 (PYNQ-Z2)
-        por dos rutas: `ghdl --synth --out=verilog` + apio, y
-        `yosys -m ghdl` → nextpnr-xilinx → fasm2frames → xc7frames2bit.
-        El FASM configura solo las IOB de H16 (entrada) y R14 (salida).
-      - Sin probar en placa. Para programar por USB sin root hará falta una
-        regla udev (sudo) cuando haya tarjeta.
-      - Para el hito 4: `ghdl --synth --out=verilog` aplana `std_logic_vector(0
-        downto 0)` a un puerto escalar (`led`, no `led[0]`); con `yosys -m ghdl`
-        se conserva `led[0]`. El backend abierto debe usar la segunda ruta, con
-        el yosys de oss-cad-suite (su `ghdl.so` va con su propio GHDL 7.0-dev).
-- [ ] **Conseguir `pynq_c.xdc`** (material del curso con `<???>`). Hoy se prueba
-      con un fixture sintético.
-- [ ] **Decidir**:
-  - [ ] ¿La dirección deducida del encabezado (`##LEDs` → salida) sigue siendo
-        `documented`, o pasa a `inferred`? Si pasa a `inferred`, usar LEDs y
-        botones exigirá `--allow-unverified`.
-  - [ ] ¿La polaridad y el pull desconocidos siguen sin bloquear? En v0.1 no se
-        genera nada con ellos.
-  - [ ] ¿Tienes una placa iCE40 o ECP5 (iCEBreaker, ULX3S...) para probar el
-        flujo 100 % libre? Para la PYNQ-Z2 y la Basys 3 (serie 7) el flujo
-        libre depende de openXC7, que es menos maduro.
-  - [x] ~~¿Vas a instalar Vivado?~~ **No se puede instalar Vivado** (2026-11-10).
-        El backend Vivado queda como generador de Tcl/XDC sin verificación
-        local; el bitstream de PYNQ-Z2 / Basys 3 depende de openXC7
-        (nextpnr-xilinx + Project X-Ray), que no está en los repos de
-        Debian/Kali y hay que instalar aparte.
-- [ ] **Opcional**: el esquemático de la PYNQ-Z2, o una medición en la placa,
-      para resolver los 8 pines de HDMI Tx (el XDC dice `TMDS_33` y
-      `part0_pins.xml` dice `LVCMOS33`).
-
-- [ ] **Para usar la ventana «Conexiones FPGA» con una placa real** (una vez, con sudo):
+      `~/opt/apio-venv`): oss-cad-suite 2026-09-15 y openXC7 2026-09-24 en
+      `~/.apio/packages/`. Activar con `source ~/opt/fpga-libre.sh`.
+      Verificado: blinky VHDL → `hardware.bit` de xc7z020clg400-1 por dos rutas.
+      Sin probar en placa. Para el hito 4: `ghdl --synth --out=verilog` aplana
+      `std_logic_vector(0 downto 0)` a un escalar; con `yosys -m ghdl` se
+      conserva `led[0]`, así que el backend abierto debe usar esa segunda ruta.
+- [ ] **Regla udev** (solo si el nodo USB no es escribible; con la PYNQ-Z1 no hizo falta):
       ```
       sudo curl -fsSL -o /etc/udev/rules.d/99-openfpgaloader.rules \
           https://raw.githubusercontent.com/trabucayre/openFPGALoader/v1.1.1/99-openfpgaloader.rules
       sudo udevadm control --reload-rules && sudo udevadm trigger
       ```
-      Después, conectar la placa, F8 → elegir el cable → Reconocer. Comprobar que la
-      salida real de `--detect` coincide con la del código fuente (HwTest.DETECT_ZYNQ).
+      Después: conectar la placa, F8, elegir el cable y pulsar «Reconocer». Comprobar
+      que la salida real de `--detect` coincide con la del código (`HwTest.DETECT_ZYNQ`)
+      y que la tarjeta se descarga sola del catálogo si no está instalada.
+- [ ] **Decidir**:
+  - [ ] **¿Los pines de LiteX-boards cuentan como `documented`?** Hoy sí: cada pin
+        se cita con `archivo:línea` y la cita se comprueba, pero LiteX-boards lo
+        mantiene la comunidad, no el fabricante. Si pasan a `inferred`, todas las
+        tarjetas descargadas exigirán `--allow-unverified`. (En la PYNQ-Z2 y la
+        Basys 3 coinciden pin a pin con los XDC oficiales; lo comprueban los tests.)
+  - [ ] ¿La dirección deducida del nombre (`user_led`, `## LEDs` → salida) sigue
+        siendo `documented`, o pasa a `inferred`?
+  - [ ] ¿La polaridad y el pull desconocidos siguen sin bloquear?
+  - [ ] ¿Se conserva por defecto la tarjeta que se «recuerda» para un cable? Hoy
+        no: al usar otra se borra (y se vuelve a descargar si se reconecta).
+  - [ ] ¿Tienes una placa iCE40 o ECP5 (iCEBreaker, ULX3S...)? Son las de flujo
+        100 % libre y maduro; la serie 7 depende de openXC7.
+  - [x] ~~¿Vas a instalar Vivado?~~ **No se puede** (2026-11-10): el backend Vivado
+        queda como generador de Tcl/XDC sin verificación local.
+- [ ] Opcional: `pynq_c.xdc` del curso (hoy se prueba con un fixture sintético) y
+      el esquemático de la PYNQ-Z2 para los 8 pines de HDMI Tx.
 
-## Siguientes hitos
+## Hitos
 
-1. ~~**Hito 2. Parser de VHDL**~~ **cerrado el 2026-11-10** (`ufbr.hdl`,
-   `vhdl.ConstEval`, `ufbr ports`; 96 tests). Rangos, genéricos, constantes y
-   atributos; validación con GHDL; errores con `archivo:línea[:columna]`.
-   Comprobado: la GUI ve lo mismo que antes en un corpus de 4 archivos, y los
-   anchos coinciden con `ghdl --synth` en 2 diseños con genéricos encadenados.
-   Queda fuera: constantes de paquetes propios (`use work.pkg.all`), que exigiría
-   analizar varios archivos; la entidad superior es la primera del archivo.
-2. ~~**Hito 3. Mapeo**~~ **cerrado el 2026-11-10** (`ufbr.mapping`, `ufbr map`;
-   120 tests). Convenciones, anotaciones `-- ufbr:`, regla de confianza con
-   `--allow-unverified`, pines compartidos y tabla. Comprobado: el XDC sacado de
-   la tabla de un diseño de 12 bits pasa por nextpnr-xilinx sin errores y
-   configura la IOB de cada pin.
-3. **Hito 4. Generación + `--dry-run`**
-   - Interfaz `Backend`; cada backend genera sus restricciones (XDC, PCF, LPF).
-   - Primeros backends: abierto (GHDL → yosys → nextpnr) y Vivado (Tcl
-     non-project).
-   - Usar `read_vhdl -vhdl2008`, para coincidir con `ghdl --std=08`.
-4. **Hito 5. Ejecución y lectura de los informes**
-   - Contrastar el parser de logs con logs reales.
-5. **Hito 6. `detect` y `program`** — `detect` y la ventana «Conexiones FPGA» de la
-   GUI hechos el 2026-11-10 (sin probar con placa); falta `program`.
-   - openFPGALoader por defecto.
-   - Sacar los IDCODE de una fuente citada (p. ej. `openFPGALoader --list-fpga`),
-     nunca de memoria.
-   - En Zynq la cadena JTAG muestra también el DAP del ARM.
-6. **Hito 7. Basys 3**
-   - El XDC ya está en `boards/sources/basys3/`.
-   - El part sale de los board files de Digilent (`Digilent/vivado-boards`),
-     que hay que descargar.
+### Cerrados
+
+0. Modelo de tarjeta, `boards check`, `doctor` (2026-11-09).
+1. Importador de XDC, citas con SHA-256 (2026-11-09).
+2. Parser de VHDL, `ufbr ports` (2026-11-10).
+3. Mapeo de puertos a pines, `ufbr map` (2026-11-10).
+
+### C. Catálogo de tarjetas de internet — **iniciado el 2026-11-11**
+
+Hecho:
+- `ufbr.litex`: lector de un subconjunto de Python (`Py`, sin ejecutar nada) e
+  importador de plataformas de LiteX-boards (`LitexImporter`): part y variantes
+  de chip, `_io`, conectores (`pmoda:0`), `Subsignal`, `Inverted()`, sufijo `_n`,
+  reloj por defecto y `add_period_constraint`. Cada pin, citado con sus líneas.
+- `ufbr.store`: `Fetcher` (cliente HTTP de Java, sin bibliotecas nuevas),
+  `LitexCatalog` (índice: una descarga de ≈1,3 MB que deja ≈130 KB),
+  `BoardStore` (tarjetas en `~/.local/share/ufbr/boards`, con «mantener») y
+  `BoardService` (fachada para el CLI y la GUI).
+- Cobertura con el commit `38a18d0`: 261 tarjetas instalables (310 entradas
+  contando variantes, de 243 archivos); 15 archivos no se reconocen.
+- CLI: `boards search/install/remove/keep/unkeep/prune/update`; `detect` busca en
+  internet y, si hay un solo candidato, lo descarga; `map --board <id>` descarga la
+  tarjeta si está en el catálogo. Ambos borran las descargadas que no se mantienen.
+- GUI: candidatos de internet en «Conexiones FPGA» y botón «Tarjetas instaladas...»
+  (mantener, desinstalar, borrar las no marcadas, buscar y añadir).
+
+Pendiente:
+- [ ] Los 15 archivos que no se importan (el part sale de un `if`, de una función
+      o de `{...}[variant]` dentro de otra expresión): `alientek_davincipro`,
+      `colorlight_i5`, `qmtech_*`, `trenz_mf*`, `machdyne_*_ml1`, `puzhi_pz_a7xxt_kfb`...
+- [ ] Conectores (Pmod, Arduino) como recursos `pmod`/`gpio`: LiteX no da su
+      estándar de E/S, así que hoy no se importan como recursos.
+- [ ] Otras fuentes: board files de Vivado (el importador es un stub y ya hay
+      `board.xml` y `part0_pins.xml` para probarlo), XDC maestros de los fabricantes.
+- [ ] Nombre y fabricante de la tarjeta: hoy salen del nombre del archivo (`inferred`).
+- [ ] LiteX mete a veces los canales de los LED RGB en `user_led` (PYNQ-Z1: `user_led`
+      4..9 son los dos RGB). Un `led(9 downto 0)` encendería los RGB. Separarlos
+      cruzando con una segunda fuente, o avisar cuando el vector es más ancho de lo
+      habitual.
+- [ ] Mostrar en «Conexiones FPGA» que se está descargando la tarjeta: al recordarla
+      se rehace la lista y el mensaje «Descargando...» desaparece.
+
+### R. Reconocimiento en dos pasos — siguiente
+
+- [ ] Paso 1, chip por JTAG (hecho). Paso 2, **tarjeta por USB**: `UsbScanner` ya lee
+      fabricante, producto y número de serie, pero el reconocedor no los usa.
+      Desempatar con ellos las tarjetas con el mismo chip (PYNQ-Z2, Arty Z7-20 y
+      Zybo Z7-20 llevan el mismo xc7z020).
+- [ ] Fuente citada para USB → tarjeta: la lista de tarjetas de openFPGALoader
+      (`--list-boards`: tarjeta, cable y part) y la de apio.
+- [ ] iCE40 no tiene IDCODE por JTAG (se programa por SPI): solo se puede
+      reconocer por USB.
+- [ ] Respuesta graduada: «es esta tarjeta», «es una de estas», «solo sé el chip».
+      Con solo el chip, sintetizar igual y avisar de que faltan los pines.
+
+### 4. Generación + `--dry-run`
+
+- Interfaz `Backend`; cada backend genera sus restricciones (XDC, PCF, LPF, CST).
+- Primero el backend abierto (GHDL → yosys → nextpnr), luego Vivado (Tcl non-project).
+- `read_vhdl -vhdl2008`, para coincidir con `ghdl --std=08`.
+- Las tarjetas de LiteX traen `IOStandard("3.3-V LVTTL")` en Intel: el esquema ya
+  admite espacios, puntos y guiones en el estándar.
+
+### 5. Ejecución y lectura de los informes
+
+- Contrastar el parser de logs con logs reales.
+
+### 6. `program`
+
+- `detect` hecho (sin placa); falta `program`, con openFPGALoader por defecto.
+- IDCODE de una fuente citada (`openFPGALoader --list-fpga`), nunca de memoria.
+
+### 7. Validación con placas reales
+
+- Probar el ciclo completo (reconocer → descargar → mapear → sintetizar →
+  programar) con cada placa disponible. La Basys 3 ya está en el catálogo
+  (`digilent-basys3`), así que deja de necesitar un YAML hecho a mano.
 
 ## Mejoras menores anotadas
 
-- [ ] Importador de board files de Vivado: hoy es un stub, y ya tenemos
-      `board.xml` y `part0_pins.xml` para probarlo.
-- [ ] Agrupar los recursos de un solo pin (audio, Raspberry Pi, HDMI).
-- [ ] Importar `PULLUP`/`DRIVE` (Basys 3 los usa en PS/2).
-- [ ] Frecuencias que no son números redondos: un periodo de 83,333 ns da
-      12 000 048 Hz.
-- [ ] Documentación: completar en `docs/ARCHITECTURE.md` la sección «Cómo
-      agregar un backend» (hito 4).
+- [ ] Agrupar los recursos de un solo pin (audio, Raspberry Pi, HDMI) del XDC.
+- [ ] Importar `PULLUP`/`DRIVE` (Basys 3 los usa en PS/2; en LiteX, `Misc(...)`).
+- [ ] Frecuencias que no son números redondos: un periodo de 83,333 ns da 12 000 048 Hz.
+- [ ] Construir el catálogo tarda ≈8 s (valida 310 tarjetas con el esquema); se
+      hace una vez y en segundo plano, pero podría validarse solo al instalar.
+- [ ] Documentación: actualizar la guía y el informe técnico de UFBR con el
+      catálogo; completar en `docs/ARCHITECTURE.md` «Cómo agregar un backend».
 
 ## Cómo retomar
 
 ```sh
 cd ~/VHDL_learn/VHDLLearn
 git switch ufbr-v0.1
-mvn package          # 68 tests
-./ufbr boards check  # ✔ boards/pynq-z2.yaml
+mvn package                    # 156 tests
+./ufbr boards check            # ✔ boards/pynq-z2.yaml
+./ufbr boards search basys     # descarga el catálogo la primera vez
+./ufbr boards list             # incluidas y descargadas
 ```
+
+Las tarjetas descargadas y el catálogo están en `~/.local/share/ufbr/`
+(`UFBR_DATA` lo cambia). Los tests usan `target/ufbr-test-data` y un internet falso.

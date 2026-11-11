@@ -180,12 +180,14 @@ class XdcImporterTest {
 
     @Test
     void losStubsDeclaranQueNoEstanDisponibles() {
-        for (Importer i : List.of(PendingImporter.PDF, PendingImporter.VIVADO_BOARD, PendingImporter.LITEX)) {
+        for (Importer i : List.of(PendingImporter.PDF, PendingImporter.VIVADO_BOARD)) {
             assertFalse(i.available());
             assertThrows(UnsupportedOperationException.class,
                     () -> i.importFrom(new Importer.Request(Path.of("x"), "x", "x", null)));
         }
         assertTrue(Importers.forFile(Path.of("Tarjeta.XDC")).orElseThrow() instanceof XdcImporter);
         assertEquals("vivado-board", Importers.forFile(Path.of("a/board.xml")).orElseThrow().id());
+        assertEquals("litex", Importers.forFile(Path.of("tul_pynq_z2.py")).orElseThrow().id());
+        assertTrue(Importers.forFile(Path.of("tul_pynq_z2.py")).orElseThrow().available());
     }
 }

@@ -1,6 +1,8 @@
 package com.vhdllearn.ufbr.cli;
 
 import com.vhdllearn.ufbr.board.BoardRepository;
+import com.vhdllearn.ufbr.store.BoardService;
+import com.vhdllearn.ufbr.store.LitexCatalog;
 import com.vhdllearn.ufbr.board.Problem;
 import com.vhdllearn.ufbr.hdl.HdlAnalyzer;
 import com.vhdllearn.ufbr.hdl.TopLevel;
@@ -30,17 +32,19 @@ final class MapCommand {
     private final PrintStream err;
     private final Function<Optional<String>, BoardRepository> boards;
     private final Function<Boolean, HdlAnalyzer> analyzers;
+    private final Function<Boolean, BoardService> services;
 
     MapCommand(PrintStream out, PrintStream err, Function<Optional<String>, BoardRepository> boards,
-               Function<Boolean, HdlAnalyzer> analyzers) {
+               Function<Boolean, HdlAnalyzer> analyzers, Function<Boolean, BoardService> services) {
         this.out = out;
         this.err = err;
         this.boards = boards;
         this.analyzers = analyzers;
+        this.services = services;
     }
 
     int run(List<String> argv) throws Args.UsageException {
-        Args a = Args.parse(argv, Set.of("board", "b", "boards-dir"), Set.of("allow-unverified", "no-ghdl"));
+        Args a = Args.parse(argv, Set.of("board", "b", "boards-dir"), Set.of("allow-unverified", "no-ghdl", "offline"));
         if (a.positional.size() != 1) {
             throw new Args.UsageException(
                     "uso: ufbr map <top.vhd> --board <id> [--allow-unverified] [--no-ghdl]");
@@ -58,9 +62,24 @@ final class MapCommand {
 
         BoardRepository repo = boards.apply(a.option("boards-dir"));
         Optional<BoardRepository.Entry> entry = repo.find(boardId);
+        if (entry.isEmpty() && a.option("boards-dir").isEmpty()) {
+            entry = fromCatalog(boardId, a.flag("offline"), repo);
+        }
         if (entry.isEmpty()) {
-            err.println("ufbr: no existe la tarjeta '" + boardId + "'. Disponibles: " + String.join(", ", repo.ids()));
+            err.println("ufbr: no existe la tarjeta '" + boardId + "'. Disponibles: " + String.join(", ", repo.ids())
+                    + " (ufbr boards search <texto> busca en el catálogo de internet)");
             return UfbrCli.EXIT_FAILURE;
+        }
+        if (a.option("boards-dir").isEmpty()) {
+            try {
+                List<String> removed = services.apply(true).use(boardId);
+                if (!removed.isEmpty()) {
+                    out.println("Desinstaladas las tarjetas descargadas que ya no se usan: " + String.join(", ", removed)
+                            + " (ufbr boards keep <id> las conserva).");
+                }
+            } catch (IOException ex) {
+                err.println("ufbr: aviso: no se pudo actualizar " + BoardService.dataDir() + ": " + ex.getMessage());
+            }
         }
         if (entry.get().result().board().isEmpty() || !entry.get().result().ok()) {
             err.println("ufbr: la descripción de '" + boardId + "' tiene errores (ufbr boards check " + boardId + "):");
@@ -131,5 +150,25 @@ final class MapCommand {
     private static String mhz(long hz) {
         String s = String.format(java.util.Locale.ROOT, "%.6f", hz / 1e6);
         return s.replaceAll("0+$", "").replaceAll("\\.$", "").replace('.', ',');
+    }
+
+    /**
+     * Si la tarjeta está en el catálogo ya descargado, la instala. No descarga el
+     * catálogo: eso se hace con {@code detect} o {@code boards search}.
+     */
+    private Optional<BoardRepository.Entry> fromCatalog(String id, boolean offline, BoardRepository repo) {
+        BoardService svc = services.apply(offline);
+        Optional<LitexCatalog.Entry> e = svc.catalog().flatMap(c -> c.find(id));
+        if (e.isEmpty() || offline) {
+            return Optional.empty();
+        }
+        try {
+            out.println("Descargando la tarjeta " + id + " de " + LitexCatalog.REPOSITORY + "...");
+            svc.install(id, false);
+        } catch (IOException ex) {
+            err.println("ufbr: no se pudo instalar " + id + ": " + ex.getMessage());
+            return Optional.empty();
+        }
+        return repo.find(id);
     }
 }

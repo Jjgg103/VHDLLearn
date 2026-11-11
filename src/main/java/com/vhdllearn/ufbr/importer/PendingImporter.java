@@ -17,8 +17,6 @@ public final class PendingImporter implements Importer {
     public static final PendingImporter VIVADO_BOARD = new PendingImporter("vivado-board",
             "board files de Vivado (board.xml + part0_pins.xml)", List.of("board.xml"));
     /** Plataformas de LiteX-boards ({@code litex_boards/platforms/*.py}). */
-    public static final PendingImporter LITEX = new PendingImporter("litex",
-            "plataforma de LiteX-boards (.py)", List.of(".py"));
 
     private final String id;
     private final String description;

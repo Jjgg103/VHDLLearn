@@ -7,11 +7,14 @@ ver y reconocer las tarjetas FPGA conectadas. Ver `docs/guia_tecnica.pdf`.
 **UFBR** (*Universal FPGA Board Recognition*) es su línea de comandos para
 llevar un diseño a una tarjeta real. Escribes solo VHDL; UFBR aporta el part,
 los pines y las restricciones a partir de una base de tarjetas con fuentes
-citadas. Es independiente del fabricante: Vivado es un backend opcional (y no se
+citadas. La meta es reconocer **cualquier** tarjeta conectada: UFBR no trae cientos
+de tarjetas, sino que descarga de internet la que reconoce (catálogo de
+[LiteX-boards](https://github.com/litex-hub/litex-boards), 261 tarjetas) y borra
+las descargadas que dejan de usarse, salvo las que se marcan para mantener. Es independiente del fabricante: Vivado es un backend opcional (y no se
 puede instalar en la máquina de desarrollo); el objetivo es un flujo libre
 (GHDL → yosys → nextpnr → openFPGALoader). Ver `docs/ARCHITECTURE.md`.
 
-## Estado (rama `ufbr-v0.1`, 2026-11-10)
+## Estado (rama `ufbr-v0.1`, 2026-11-11)
 
 | Hito | Qué | Estado |
 |---|---|---|
@@ -19,12 +22,14 @@ puede instalar en la máquina de desarrollo); el objetivo es un flujo libre
 | 1 | Modelo de tarjeta, esquema, citas comprobadas, importador XDC, PYNQ-Z2 | ✔ |
 | 2 | Entidad superior: rangos y genéricos, validación con GHDL (`ufbr ports`) | ✔ |
 | 3 | Mapeo de puertos a pines: convenciones, anotaciones, confianza (`ufbr map`) | ✔ |
-| 4 | Backends: generar restricciones y compilar (`ufbr build --dry-run`) | **siguiente** |
+| C | Catálogo de internet: importador de LiteX-boards, descarga y limpieza de tarjetas | iniciado |
+| R | Reconocimiento en dos pasos: chip por JTAG + tarjeta por USB | **siguiente** |
+| 4 | Backends: generar restricciones y compilar (`ufbr build --dry-run`) | pendiente |
 | 5 | Ejecución y lectura de informes | pendiente |
 | 6 | `detect` ✔ (CLI y ventana «Conexiones FPGA»); `program` | a medias |
-| 7 | Basys 3 | pendiente |
+| 7 | Validación con placas reales | pendiente |
 
-137 tests en verde. **Nada se ha probado aún en una placa real.**
+156 tests en verde. **Nada se ha probado aún en una placa real.**
 
 ## Compilar y ejecutar
 
@@ -64,7 +69,24 @@ La receta para compilar a mano un bitstream de la PYNQ-Z2 está en
 ./ufbr map top.vhd --board pynq-z2 [--allow-unverified]   # a qué pin va cada bit
 ./ufbr detect [--all]                          # USB conectados; marca los adaptadores JTAG
 ./ufbr detect --busdev 3:7 --cable digilent    # lee la cadena JTAG y propone la tarjeta
+                                               # (si no está instalada, la busca en internet)
 ```
+
+Tarjetas de internet (se guardan en `~/.local/share/ufbr/`, o en `$UFBR_DATA`):
+
+```sh
+./ufbr boards search basys        # busca en el catálogo (lo descarga la primera vez, ≈1,3 MB)
+./ufbr boards install digilent-basys3   # la instala y la mantiene
+./ufbr boards keep|unkeep <id>    # mantener o dejar que UFBR la borre cuando no se use
+./ufbr boards prune               # borra ya las descargadas que no se mantienen
+./ufbr boards remove <id>         # desinstala una
+./ufbr boards update              # vuelve a descargar el catálogo
+./ufbr import plataforma.py --id x -o x.yaml   # borrador desde una plataforma de LiteX
+```
+
+Regla: lo que instalas tú se mantiene; lo que UFBR descarga solo (al reconocer
+una tarjeta con `detect` o al nombrarla con `map --board`) se borra cuando usas
+otra. `--offline` evita conectarse.
 
 Mapeo: por nombre (`clk`, `led`, `sw`, `btn`, `led0`, `led4_r`...) o con
 anotaciones en el VHDL:
@@ -87,7 +109,11 @@ Botón **FPGA**, menú **FPGA → Conexiones FPGA...** o **F8**. Lista los USB:
 **verde** = tarjeta reconocida y confirmada; **ámbar** = adaptador JTAG (puede ser
 una FPGA). Seleccionar → elegir el cable → **Reconocer** (lee los IDCODE con
 openFPGALoader) → elegir la tarjeta → **Recordar** (se guarda en
-`~/.config/ufbr/probes.json`).
+`~/.config/ufbr/probes.json`). Si en internet hay tarjetas con ese chip que no
+están instaladas, aparecen también («se descargará de internet») y se instalan al
+recordarlas. El botón **Tarjetas instaladas...** abre una ventana para marcar las
+que se mantienen, desinstalar, borrar las no marcadas y buscar y añadir tarjetas
+del catálogo.
 
 Para probarla sin placa: `-Dufbr.usb.sysfs=<dir>`, `-Dufbr.usb.devroot=<dir>` y
 `-DopenFPGALoader.path=<script>` (ver `docs/ARCHITECTURE.md`).
@@ -109,7 +135,7 @@ Lista completa: **`docs/PENDIENTE.md`**. Contexto: `docs/ufbr_guia_tecnica.pdf` 
 ```sh
 cd ~/VHDL_learn/VHDLLearn
 git switch ufbr-v0.1 && git pull
-mvn package                         # 137 tests
+mvn package                         # 156 tests
 source ~/opt/fpga-libre.sh && ./ufbr doctor
 ```
 

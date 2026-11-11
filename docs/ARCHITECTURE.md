@@ -23,11 +23,13 @@ Todo vive en `com.vhdllearn.ufbr`, dentro del repositorio de VHDLLearn, pero
 |---|---|
 | `ufbr.model` | Modelo neutral: `Board`, `Fpga`, `Clock`, `Resource`, `PinSpec`, `Fact<T>`, `Confidence` |
 | `ufbr.board` | Carga y validación: `BoardLoader` (YAML → esquema → reglas → citas), `BoardSchema`, `BoardValidator`, `SourceCitations`, `BoardRepository` |
-| `ufbr.importer` | `Importer` (interfaz), `XdcImporter`, stubs `PendingImporter` (PDF, board files de Vivado, LiteX) |
+| `ufbr.importer` | `Importer` (interfaz), `XdcImporter`, stubs `PendingImporter` (PDF, board files de Vivado) |
+| `ufbr.litex` | `Py` (lector de un subconjunto de Python, sin ejecutar nada), `LitexImporter` (plataforma de LiteX-boards → `Board`), `PartSplit` (part → dispositivo, encapsulado, velocidad) |
+| `ufbr.store` | `Fetcher` (HTTPS con el cliente de Java), `LitexCatalog` (índice de LiteX-boards), `BoardStore` (tarjetas descargadas, «mantener», limpieza), `BoardService` (fachada para el CLI y la GUI) |
 | `ufbr.tools` | Catálogo neutral de herramientas externas e inventario (`ufbr doctor`) |
 | `ufbr.hdl` | `HdlAnalyzer` (VHDL → `TopLevel`: entidad superior, genéricos y puertos con dirección y ancho; valida con GHDL si está) |
 | `ufbr.mapping` | `Annotation` (comentarios `-- ufbr:`), `Mapper` (convenciones, reglas de dirección, confianza y pines compartidos) y `Mapping` (un `Assignment` por bit) |
-| `ufbr.cli` | `UfbrCli` y subcomandos (`boards`, `import`, `ports`, `map`, `doctor`) |
+| `ufbr.cli` | `UfbrCli` y subcomandos (`boards`, `import`, `ports`, `map`, `detect`, `doctor`) |
 | `util` | `Executables` (buscar programas) y `ProcessRunner` (ejecutar con tiempo límite); los comparte `ghdl.GhdlRunner` |
 | `ufbr.hw` | `UsbScanner` (lee `/sys/bus/usb/devices`, sin permisos), `OpenFpgaLoader` (catálogos `--list-cables`/`--list-fpga` y `--detect`), `BoardRecognizer` (chip → tarjetas candidatas), `KnownProbes` (`~/.config/ufbr/probes.json`) |
 | *(pendiente)* `ufbr.backend` | Backends y programación |
@@ -248,7 +250,66 @@ en formato `-dict {...}` o de una propiedad por línea:
 - **Choques de nombres:** un escalar con el mismo nombre que un vector se
   renombra a `<id>_scalar`.
 
+### `LitexImporter`
+
+Lee `litex_boards/platforms/*.py` con `Py`, que construye un árbol de valores
+(cadenas, números, listas, tuplas, diccionarios, llamadas, nombres) y deja como
+`Opaque` lo que no entiende (comprensiones, condicionales). No ejecuta Python.
+
+- **Part:** primer argumento de `XxxPlatform.__init__(self, part, _io, _connectors)`.
+  Si es literal, `documented` con esa línea; si se calcula (`device + "-6BG381C"`,
+  `{...}[variant]`, f-strings), `inferred` citando las líneas usadas.
+- **Variantes:** un parámetro del `__init__` que cambia el part (por
+  `assert device in [...]` o por `{...}[variant]`) da una tarjeta por valor
+  (`digilent-arty-a7-35`, `digilent-arty-a7-100`).
+- **Pines:** cada `("user_led", 0, Pins("R14"), IOStandard("LVCMOS33"))` es un
+  pin `documented` que cita las líneas del pin y del estándar; los de conector
+  (`Pins("pmoda:0")`) citan además la línea del conector. Un pin con dos
+  estándares distintos en el archivo queda `unknown` en todos sus usos.
+- **Recursos:** se agrupan por nombre (`user_led` 0..n → vector; `Subsignal` →
+  señales). La clase sale del nombre (`user_led` → LED, `user_btn` → botón,
+  `serial` → UART...) y la dirección, de la clase. `Inverted()` da activo a
+  nivel bajo `documented`; el sufijo `_n`, `inferred`.
+- **Relojes:** `default_clk_name`/`default_clk_period` y `add_period_constraint`
+  (`documented`); si no, la frecuencia del nombre (`clk25` → 25 MHz, `inferred`).
+
+## Catálogo de tarjetas de internet (`ufbr.store`)
+
+```
+LitexCatalog.download   1 petición: zip de master (≈1,3 MB); el commit va en el comentario del zip
+        │               importa y valida en memoria cada plataforma (y variante)
+        ▼
+~/.local/share/ufbr/catalog/litex-boards.json   índice (≈130 KB): id, archivo, SHA-256, part, recursos
+        │
+BoardService.install(id)   descarga solo ese archivo del mismo commit, comprueba el SHA-256,
+        │                  importa, valida esquema + reglas + citas y escribe
+        ▼
+~/.local/share/ufbr/boards/<id>.yaml + boards/sources/<id>/<archivo>.py + installed.json
+```
+
+`BoardRepository.standard()` es la base incluida en el jar más ese directorio
+(gana la incluida si un id está en las dos). `BoardService.remoteCandidates`
+busca en el índice los chips de la cadena JTAG (por prefijo, igual que
+`BoardRecognizer`) y, si no encuentra nada y el índice tiene más de 7 días, lo
+vuelve a descargar.
+
+**Limpieza.** Cada tarjeta instalada lleva `keep`. Las que instala el usuario
+(`boards install`, «Instalar y mantener») llevan `keep = true`; las que descarga
+UFBR al reconocer o mapear, `false`. `BoardService.use(id)` apunta el uso y
+borra las demás sin `keep` (`BoardStore.prune`). Lo llaman «Recordar esta
+tarjeta», `detect` (cuando descarga) y `map`.
+
+**Red.** `Fetcher` es la única puerta a internet: `GET` con un `User-Agent`
+genérico, un reintento ante cortes y mensajes en castellano. `Fetcher.offline()`
+(`--offline`) y los tests (`BoardServiceTest.FakeNet`) no se conectan; Maven
+apunta `ufbr.data` a `target/ufbr-test-data`.
+
 ## Cómo agregar una tarjeta
+
+**Si está en LiteX-boards**, no hace falta: `ufbr boards install <id>`. Para
+llevarla a la base incluida, `ufbr import <plataforma>.py --id <id> --as
+sources/<id>/<plataforma>.py --url <url> -o boards/<id>.yaml` y seguir desde el
+paso 3. Si no está:
 
 1. Descarga los documentos oficiales a `boards/sources/<id>/`, sin
    modificarlos. Anota la URL, la fecha y el SHA-256 en `boards/sources/SOURCES.md`.

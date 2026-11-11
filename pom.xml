@@ -64,6 +64,12 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.4</version>
+                <configuration>
+                    <!-- Las pruebas no tocan las tarjetas descargadas del usuario ni internet -->
+                    <systemPropertyVariables>
+                        <ufbr.data>${project.build.directory}/ufbr-test-data</ufbr.data>
+                    </systemPropertyVariables>
+                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

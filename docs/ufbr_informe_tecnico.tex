@@ -63,9 +63,9 @@
 \title{\textbf{UFBR}\\[4pt]
   \large Universal FPGA Board Recognition\\[4pt]
   \large Informe técnico: fundamentos, decisiones, fuentes de datos,
-  verificación y rendimiento de los hitos 0 a 3}
-\author{Proyecto VHDLLearn --- rama \texttt{ufbr-v0.1}}
-\date{9 y 10 de noviembre de 2026}
+  verificación y rendimiento de los hitos 0 a 3, la detección y el catálogo de tarjetas}
+\author{Proyecto VHDLLearn --- rama \texttt{ufbr-v0.1}, hasta el commit \texttt{c42dd70}}
+\date{9 a 11 de noviembre de 2026}
 
 \begin{document}
 \maketitle
@@ -85,7 +85,11 @@ lo encontrado en las fuentes oficiales. Entre otras cosas, el XDC y los board fi
 oficiales de la PYNQ-Z2 se contradicen en ocho pines. Los hitos~2 y~3 leen la entidad
 superior del VHDL con el ancho exacto de cada puerto y deciden a qué pin va cada bit, sin
 adivinar nunca. Con un flujo libre instalado sin privilegios se generó el bitstream de la
-PYNQ-Z2 a partir de VHDL. Termina con la verificación (120 pruebas), el rendimiento medido,
+PYNQ-Z2 a partir de VHDL. El 11 de noviembre el objetivo se precisó: reconocer
+\emph{cualquier} tarjeta sin que el usuario sepa cuál es, con un programa ligero. Para eso
+UFBR descarga bajo demanda las tarjetas del catálogo de LiteX-boards (261 instalables), que
+lee sin ejecutar Python, y borra las que dejan de usarse. Se probó por primera vez con una
+tarjeta real, una PYNQ-Z1. Termina con la verificación (156 pruebas), el rendimiento medido,
 las limitaciones y los próximos pasos.
 \end{abstract}
 
@@ -109,6 +113,12 @@ versión (v0.1) cubre el «proyecto~A»: describir tarjetas en un modelo propio 
 que necesita cada herramienta. Durante el hito~0 se fijó una decisión de fondo: \textbf{UFBR
 no es una extensión de Vivado}. Se podrá usar con Vivado, pero es la base de un proyecto
 propio cuyo objetivo es no depender de él.
+
+El 11 de noviembre el usuario precisó el objetivo en dos frases: «la idea de UFBR es que no
+se necesite conocer la placa: el programa debe reconocer la placa sea cual sea y poder
+correr el código VHDL en la misma», y «la idea es que este programa no sea tan pesado»: que
+descargue de internet lo necesario, que desinstale lo que no se use y que el usuario elija
+qué tarjetas conservar. La PYNQ-Z2 pasa a ser solo una tarjeta de prueba.
 
 %======================================================================
 \section{Fundamentos}
@@ -160,8 +170,37 @@ fabricante o que se han comprobado en la tarjeta.
 
 Por JTAG se puede leer el IDCODE del chip conectado: dice «xc7z020», pero no «PYNQ-Z2».
 Varias tarjetas pueden llevar el mismo chip con cableados distintos. La detección
-automática (hito~6) solo puede proponer candidatas y, si hay más de una, preguntar al
-usuario.
+automática solo puede proponer candidatas y, si hay más de una, preguntar al usuario.
+
+Esto pone un límite físico al objetivo de «cualquier tarjeta»: \textbf{ninguna tarjeta
+dice por sí sola qué pin va a qué LED}. Esos datos tienen que salir de una base de datos.
+En la práctica, «cualquier tarjeta» significa «cualquier tarjeta de una base grande que se
+llena sola», y para las demás, al menos reconocer el chip. El USB da alguna pista más
+(fabricante, producto, número de serie del adaptador), pero muchas tarjetas comparten el
+mismo adaptador: la PYNQ-Z1 se presenta como «Digilent Adept USB Device», igual que otras
+tarjetas de Digilent con el mismo chip.
+
+\subsection{LiteX-boards}
+
+LiteX es un entorno para construir sistemas en FPGA, y LiteX-boards
+(\url{https://github.com/litex-hub/litex-boards}, licencia BSD-2-Clause) es su colección de
+descripciones de tarjetas: unas 250, de Xilinx, Lattice, Intel, Gowin, Efinix y otros. Cada
+una es un módulo de Python con el \emph{part} y una lista de E/S:
+
+\begin{lstlisting}
+_io = [
+    ("clk125", 0, Pins("H16"), IOStandard("LVCMOS33")),
+    ("user_led", 0, Pins("R14"), IOStandard("LVCMOS33")),
+    ...
+]
+class Platform(Xilinx7SeriesPlatform):
+    def __init__(self, toolchain="vivado"):
+        Xilinx7SeriesPlatform.__init__(self, "xc7z020clg400-1", _io, _connectors, ...)
+\end{lstlisting}
+
+Es la base abierta más grande que da, por tarjeta, el chip y el pin y el estándar de cada
+LED, botón y reloj. La mantiene la comunidad, no los fabricantes, aunque se usa a diario
+para sintetizar diseños reales en esas tarjetas.
 
 \subsection{Flujo libre}
 
@@ -310,6 +349,32 @@ ese estándar. Es una defensa directa contra los pines escritos de memoria.
     no lo daña.
   \item \textbf{Sin tabla parcial}: si el mapeo tiene errores, \texttt{ufbr map} no
     imprime la tabla, para no presentar como válida una conexión que no lo es.
+  \item \textbf{Tarjetas bajo demanda} (petición del usuario, 11 de noviembre). El jar
+    solo incluye la PYNQ-Z2. Las demás se descargan cuando se reconocen o se nombran, y se
+    guardan en \archivo{\textasciitilde/.local/share/ufbr}. Lo que instala el usuario se
+    mantiene; lo que descarga UFBR solo se borra cuando se usa otra tarjeta. El usuario
+    marca en la GUI cuáles mantener.
+  \item \textbf{Sin bibliotecas nuevas para la red}. El usuario pidió «una dependencia para
+    conexión a internet». Se usó \texttt{java.net.http}, que viene con Java, así que no hizo
+    falta añadir ninguna. Una sola clase (\clase{Fetcher}) abre conexiones, con un
+    \texttt{User-Agent} genérico y sin datos del usuario.
+  \item \textbf{Leer Python sin ejecutarlo}. Ejecutar las plataformas exigiría Python y
+    LiteX, y supondría ejecutar código descargado de internet. Se escribió un lector del
+    subconjunto que usan (\clase{Py}), que deja como opaco lo que no entiende.
+  \item \textbf{Una sola descarga para el catálogo}. Se baja el zip de la rama
+    \texttt{master} (1,3~MB); GitHub guarda el commit en el comentario del zip, así que no
+    hace falta la API (que limita a 60 peticiones por hora sin autenticar). Del zip solo se
+    guarda un índice de 130~KB. Cada tarjeta se descarga después desde \emph{ese mismo
+    commit} y se comprueba su SHA-256 contra el índice.
+  \item \textbf{Los pines de LiteX son \texttt{documented}}. Cada pin se cita con las líneas
+    del archivo y la cita se comprueba igual que con un XDC. La alternativa,
+    \texttt{inferred}, obligaría a usar \texttt{--allow-unverified} con todas las tarjetas
+    descargadas. Como LiteX-boards no es del fabricante, \textbf{la decisión queda abierta}
+    para el usuario; a favor pesa que en la PYNQ-Z2, la Basys~3 y la PYNQ-Z1 los pines
+    coinciden con las fuentes oficiales (\S\ref{sec:hallazgos-catalogo}).
+  \item \textbf{No se elige entre candidatas}. Si el chip coincide con varias tarjetas,
+    \texttt{detect} y la GUI las listan y no instalan ninguna. Solo con una única candidata
+    \texttt{detect} la descarga sola.
 \end{enumerate}
 
 %======================================================================
@@ -383,6 +448,43 @@ ese estándar. Es una defensa directa contra los pines escritos de memoria.
     usados.
 \end{itemize}
 
+\subsection{Detección y ventana «Conexiones FPGA» (10 de noviembre)}
+
+\begin{itemize}
+  \item \archivo{ufbr.hw}: \clase{UsbScanner} (lee \archivo{/sys/bus/usb} sin permisos),
+    \clase{OpenFpgaLoader} (catálogos de cables y FPGAs y \texttt{--detect}),
+    \clase{BoardRecognizer} (chip \flecha{} tarjetas) y \clase{KnownProbes} (adaptador
+    \flecha{} tarjeta, en \archivo{\textasciitilde/.config/ufbr/probes.json}).
+  \item \texttt{ufbr detect} y la ventana «Conexiones FPGA» (botón FPGA o F8), que marca en
+    ámbar los adaptadores JTAG y en verde las tarjetas recordadas.
+  \item Las salidas de openFPGALoader~1.1.1 con las que se probó se tomaron de su código
+    fuente, porque no había tarjeta.
+\end{itemize}
+
+\subsection{Catálogo de tarjetas de internet (11 de noviembre)}
+
+\begin{itemize}
+  \item \archivo{ufbr.litex}: \clase{Py}, lector de Python sin ejecución;
+    \clase{LitexImporter}, que toma el \emph{part} y sus variantes, las E/S, los conectores,
+    las subseñales, \texttt{Inverted()} y los relojes, y cita cada pin con sus líneas; y
+    \clase{PartSplit}, que separa el \emph{part} de Xilinx, ECP5, Nexus, iCE40 y Gowin.
+  \item \archivo{ufbr.store}: \clase{Fetcher}, \clase{LitexCatalog} (índice),
+    \clase{BoardStore} (tarjetas instaladas, «mantener» y limpieza) y \clase{BoardService},
+    la fachada que usan el CLI y la GUI.
+  \item \clase{BoardRepository} por capas: la base incluida más las instaladas.
+  \item CLI: \texttt{boards search/install/remove/keep/unkeep/prune/update}. \texttt{detect}
+    busca en internet y descarga la única candidata; \texttt{map} descarga la tarjeta si
+    está en el catálogo. Opción \texttt{--offline}.
+  \item GUI: en «Conexiones FPGA» aparecen también las tarjetas de internet con el chip
+    leído, y el botón «Tarjetas instaladas...» abre una ventana para marcar cuáles se
+    mantienen, desinstalar, borrar las no marcadas y buscar y añadir tarjetas.
+  \item \clase{SourceCitations} comprueba los periodos de reloj de LiteX
+    (\texttt{default\_clk\_period = 1e9/125e6}), y el esquema admite estándares de Intel
+    como \texttt{3.3-V LVTTL}.
+  \item \archivo{docs/PENDIENTE.md} se reorganizó alrededor del objetivo nuevo, con dos
+    hitos nuevos: C (catálogo) y R (reconocimiento en dos pasos, chip y USB).
+\end{itemize}
+
 \subsection{Historial de commits}
 
 \begin{center}
@@ -395,12 +497,18 @@ ese estándar. Es una defensa directa contra los pines escritos de memoria.
 \commit{5a24a5f} & PENDIENTE: flujo libre instalado con apio y openXC7; Vivado descartado \\
 \commit{66cce49} & UFBR hito~2: rangos y genéricos en el parser, entidad superior y \texttt{ufbr ports} \\
 \commit{70e495f} & UFBR hito~3: mapeo de puertos a pines y \texttt{ufbr map} \\
+\commit{806709d} & Guía técnica e informe técnico de UFBR: hitos 2 y 3 y flujo libre \\
+\commit{000d8d1} & \archivo{pom.xml}: versión explícita de \texttt{maven-jar-plugin} \\
+\commit{df68c29} & Ventana «Conexiones FPGA» en la GUI y \texttt{ufbr detect} \\
+\commit{3a143b9} & README: estado de UFBR y cómo retomar \\
+\commit{c42dd70} & Catálogo de tarjetas de LiteX-boards, descarga bajo demanda y limpieza \\
 \bottomrule
 \end{tabularx}
 \end{center}
 
-Todos están en la rama \texttt{ufbr-v0.1}, creada desde \texttt{main} (\commit{30ae3a5}) y
-publicada en GitHub (\texttt{origin/ufbr-v0.1}) el 10 de noviembre.
+Todos están en la rama \texttt{ufbr-v0.1}, creada desde \texttt{main} (\commit{30ae3a5}).
+Hasta \commit{3a143b9} se publicaron en GitHub (\texttt{origin/ufbr-v0.1}) el 10 de
+noviembre; \commit{c42dd70} y la actualización de esta documentación son locales.
 
 %======================================================================
 \section{Fuentes de datos y hallazgos}
@@ -506,34 +614,90 @@ directorio va delante en el \texttt{PATH}, la GUI pasaría a usarlo. El script d
 lo añade al final, de modo que \texttt{ghdl} sigue siendo el~6.0.0 del sistema.
 \end{hallazgo}
 
+\subsection{Hallazgos del catálogo}
+\label{sec:hallazgos-catalogo}
+
+\begin{hallazgo}[Cobertura de LiteX-boards]
+En el commit \texttt{38a18d0} (11 de noviembre) hay 258 archivos en
+\archivo{litex\_boards/platforms}. 243 se leen; contando las variantes de chip salen 310
+tarjetas, de las que 261 pasan todas las comprobaciones (esquema, reglas y citas) y son
+instalables. Por fabricante: Xilinx 136, Lattice 64, Intel 23, Gowin 17, Efinix 10, Cologne
+Chip 5, Microchip 3, Anlogic 2, QuickLogic 1. Los 15 archivos que no se leen calculan el
+\emph{part} con un \texttt{if}, con una función o con una expresión anidada.
+\end{hallazgo}
+
+\begin{hallazgo}[Un mismo pin con dos estándares]
+En la primera pasada, 177 de 243 tarjetas fallaban la validación. Casi todas por los
+periodos de reloj, que el verificador de citas no sabía leer en la forma de LiteX
+(\texttt{1e9/125e6}). El resto, porque LiteX declara a veces el mismo pin en dos recursos con
+estándares distintos: un conector SMA como LVDS y como LVCMOS, o líneas de DDR. Es
+legítimo como alternativa, pero el validador lo trata como contradicción. Se decidió dejar
+\texttt{unknown} el estándar de ese pin en todos sus usos, con un aviso.
+\end{hallazgo}
+
+\begin{hallazgo}[Contraste con las fuentes oficiales]
+\begin{itemize}
+  \item \textbf{PYNQ-Z2}: LED, interruptores, botones y reloj de LiteX coinciden con los
+    del XDC de TUL de la base curada. Lo comprueba \clase{LitexImporterTest}.
+  \item \textbf{Basys~3}: los 16 LED, los 16 interruptores y el reloj coinciden con el
+    \archivo{Basys-3-Master.xdc} de Digilent. También lo comprueba una prueba.
+  \item \textbf{PYNQ-Z1}: Digilent no publica su XDC en \texttt{digilent-xdc}, y la rama
+    actual del proyecto PYNQ ya no incluye la Z1. Se usó
+    \archivo{boards/Pynq-Z1/base/vivado/constraints/base.xdc} del proyecto PYNQ de
+    Xilinx/AMD en la etiqueta \texttt{v2.7.0} (SHA-256 \texttt{d0484b75...}). Coinciden los
+    4 LED (R14 P14 N16 M14), los 2 interruptores (M20 M19), los 4 botones (D19 D20 L20 L19)
+    y los 6 canales RGB (L15 G17 N15 G14 L14 M15).
+\end{itemize}
+\end{hallazgo}
+
+\begin{hallazgo}[LiteX mete los LED RGB en \texttt{user\_led}]
+En la PYNQ-Z1, LiteX declara los seis canales de los dos LED RGB como \texttt{user\_led}
+4 a~9. Los pines son correctos, pero la tarjeta parece tener 10~LED. Un puerto
+\texttt{led(3 downto 0)} va a los cuatro LED normales; uno de 10~bits encendería los RGB.
+No daña nada, pero confunde. Queda anotado.
+\end{hallazgo}
+
+\begin{hallazgo}[Doce tarjetas con el mismo chip]
+Con el xc7z020 coinciden la PYNQ-Z2 incluida y 11 tarjetas del catálogo: Alinx AX7020,
+Arty Z7-20, Eclypse Z7, PYNQ-Z1, ZedBoard, Zybo Z7-20, Snickerdoodle, Puzhi P7, Red Pitaya,
+Siglent SDS1104X-E y la PYNQ-Z2 de LiteX. Es el caso que el reconocimiento en dos pasos
+(hito~R) tiene que resolver.
+\end{hallazgo}
+
 %======================================================================
 \section{Verificación}
 
 \subsection{Pruebas automáticas}
 
-\texttt{mvn package} ejecuta 120 pruebas, todas sin Vivado (las que usan GHDL se omiten si
-no está instalado; aquí se ejecutaron todas):
+\texttt{mvn package} ejecuta 156 pruebas, todas sin Vivado, sin internet y sin tarjeta
+(las que usan GHDL se omiten si no está instalado; aquí se ejecutaron todas):
 
 \begin{center}
 \begin{tabular}{@{}lrr@{}}
 \toprule
 Clase & Pruebas & Tiempo (s) \\
 \midrule
-\clase{UfbrCliTest} & 22 & 0,37 \\
-\clase{MapperTest} & 20 & 0,39 \\
-\clase{BoardLoaderTest} & 15 & 0,06 \\
-\clase{XdcImporterTest} & 12 & 0,11 \\
-\clase{HdlAnalyzerTest} & 11 & 0,04 \\
+\clase{UfbrCliTest} & 22 & 0,17 \\
+\clase{MapperTest} & 20 & 0,36 \\
+\clase{BoardLoaderTest} & 15 & 0,09 \\
+\clase{XdcImporterTest} & 12 & 0,07 \\
+\clase{HwTest} & 11 & 0,11 \\
+\clase{HdlAnalyzerTest} & 11 & 0,06 \\
+\clase{LitexImporterTest} & 10 & 0,10 \\
 \clase{VhdlParserRangeTest} & 10 & 0,04 \\
-\clase{SourceCitationsTest} & 9 & 0,03 \\
-\clase{PynqZ2BoardTest} & 6 & 0,15 \\
+\clase{SourceCitationsTest} & 9 & 0,04 \\
+\clase{PynqZ2BoardTest} & 6 & 0,20 \\
+\clase{BoardServiceTest} & 6 & 0,84 \\
+\clase{DetectCommandTest} & 5 & 0,19 \\
 \clase{ConstEvalTest} & 4 & 0,01 \\
-\clase{ProcessRunnerTest} & 4 & 1,04 \\
-\clase{ExecutablesTest} & 3 & 0,03 \\
+\clase{ProcessRunnerTest} & 4 & 1,03 \\
+\clase{ExecutablesTest} & 3 & 0,02 \\
 \clase{GhdlRunnerTest} & 3 & 0,10 \\
+\clase{BoardsCatalogCommandTest} & 2 & 0,26 \\
+\clase{FpgaConnectionsDialogTest} & 2 & 0,03 \\
 \clase{ArchitectureTest} & 1 & 0,02 \\
 \midrule
-Total & 120 & \\
+Total & 156 & \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -558,6 +722,15 @@ de 1~s. Las pruebas más importantes para la seguridad son:
     y \texttt{unverified = true}.
   \item \textbf{Compatibilidad con la GUI}: \texttt{bus} y los mensajes del analizador no
     cambian aunque un rango no se pueda calcular.
+  \item \textbf{LiteX contra los XDC oficiales}: la PYNQ-Z2 y la Basys~3 importadas de
+    LiteX tienen los mismos pines que sus XDC oficiales.
+  \item \textbf{Archivo manipulado}: si el \texttt{.py} descargado no tiene el SHA-256 del
+    índice, no se instala ni se escribe nada.
+  \item \textbf{Limpieza}: tras usar una tarjeta se borran las demás sin «mantener»,
+    incluida su fuente, y las que se mantienen siguen ahí.
+  \item \textbf{Internet falso}: las pruebas sirven seis plataformas reales de LiteX como si
+    fueran GitHub (un zip con el commit en el comentario y los archivos sueltos), y
+    \texttt{ufbr.data} apunta a \archivo{target/}.
 \end{itemize}
 
 \subsection{Pruebas manuales}
@@ -585,8 +758,25 @@ de 1~s. Las pruebas más importantes para la seguridad son:
     de 12 bits (reloj, interruptores, un botón, LEDs, dos RGB y dos pines del Pmod~A) se
     escribió un XDC; nextpnr-xilinx lo aceptó sin errores y el FASM configura la IOB de
     cada uno de los 12 pines.
-  \item \textbf{No se ha probado en una tarjeta real.} Ningún bitstream se ha cargado
-    todavía.
+  \item \textbf{Catálogo real}: \texttt{ufbr boards update} contra GitHub da 261
+    tarjetas instalables. \texttt{boards search}, \texttt{install} y \texttt{list} se
+    probaron con la Arty A7-35, la PYNQ-Z2 de LiteX y la Basys~3.
+  \item \textbf{GUI sin tarjeta}: en la ventana «Tarjetas instaladas» se desmarcó
+    «Mantener», se buscó «basys», se instaló la Basys~3 y «Borrar las no marcadas» borró
+    solo la tarjeta desmarcada. Se corrigió un texto de estado demasiado largo que tapaba los
+    botones y una columna que volvía a leer cada YAML en cada repintado.
+  \item \textbf{Primera tarjeta real} (11 de noviembre): una \textbf{PYNQ-Z1}. El adaptador
+    es un Digilent Adept (0403:6010, número de serie \texttt{003017A93A09}). El nodo USB ya
+    era escribible para todos los usuarios, así que no hizo falta la regla udev.
+    \texttt{ufbr detect --busdev 3:5 --cable digilent} leyó ARM Cortex-A9
+    (\texttt{0x4ba00477}) y xc7z020 (\texttt{0x03727093}), lo mismo que simulaba
+    \clase{HwTest}. Descargó el catálogo y propuso 12 tarjetas. En la GUI se reconoció, se
+    eligió \texttt{digilent-pynq-z1}, se descargó al pulsar «Recordar» y la fila pasó a
+    verde. \texttt{ufbr map} con un diseño de reloj, interruptores, botones y LED asignó los
+    pines que confirma la fuente oficial (\S\ref{sec:hallazgos-catalogo}).
+  \item En esa prueba se vio que la ventana preseleccionaba la PYNQ-Z2 aunque hubiera 12
+    candidatas. Se corrigió: solo preselecciona si la candidata es única.
+  \item \textbf{Todavía no se ha cargado ningún bitstream en una tarjeta.}
 \end{itemize}
 
 %======================================================================
@@ -615,6 +805,27 @@ Comando & Mediana (s) \\
 \bottomrule
 \end{tabular}
 \end{center}
+
+Medido el 11 de noviembre de la misma forma, con un directorio de datos vacío y la conexión
+de casa:
+
+\begin{center}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Comando & Mediana (s) \\
+\midrule
+\texttt{ufbr version} & 0,05 \\
+\texttt{ufbr boards update} (descarga 1,3~MB y valida 310 tarjetas) & 9,8 \\
+\texttt{ufbr boards search basys} (catálogo guardado) & 0,71 \\
+\texttt{ufbr boards install digilent-basys3} & 2,6 \\
+\texttt{ufbr boards} (incluida + una instalada) & 0,68 \\
+\texttt{ufbr map} (11 bits, PYNQ-Z1 descargada, sin GHDL) & 0,61 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\texttt{detect} con la tarjeta no se midió: se había desconectado. En la única ejecución
+manual, con el catálogo ya guardado, respondió al instante.
 
 Las mediciones de \texttt{ports} y \texttt{map} son del 10 de noviembre, en la misma
 máquina y de la misma forma.
@@ -652,6 +863,14 @@ tarjeta igual que \texttt{boards}, y por eso tarda lo mismo más el análisis de
 \texttt{ghdl -s} añade unos 50~ms. Todo es despreciable frente a la síntesis, aunque con un
 diseño pequeño el flujo libre completo no pasa de unos 6~s.
 
+\subsection{El catálogo}
+
+\texttt{boards update} pasa casi todo el tiempo importando y validando con el esquema JSON
+las 310 tarjetas (unos 15~s de CPU repartidos en varios hilos de la JVM), no descargando.
+Se hace una vez; en la GUI, en segundo plano. Instalar una tarjeta tarda unos 2,6~s:
+descarga un archivo de 10 a 40~KB y vuelve a validarlo entero dos veces (en memoria y desde
+el disco).
+
 \subsection{Tamaño}
 
 El jar con dependencias pesa 3,7~MB; sin ellas, 0,26~MB. Los hitos~0 y~1 sumaron unas
@@ -659,13 +878,24 @@ El jar con dependencias pesa 3,7~MB; sin ellas, 0,26~MB. Los hitos~0 y~1 sumaron
 añaden 1\,872 líneas de código (con 1\,486 en clases nuevas) y 828 de pruebas. El YAML de
 la PYNQ-Z2 tiene 1\,724 líneas y el esquema, 169.
 
+El catálogo añadió 3\,155 líneas en clases nuevas (\archivo{litex}, \archivo{store} y
+\clase{InstalledBoardsDialog}) y 544 de pruebas, más 6 plataformas de LiteX como datos de
+prueba. El jar pasa de 3,81 a 3,94~MB, sin dependencias nuevas. En el disco del usuario, el
+índice ocupa 130~KB y cada tarjeta instalada entre 20 y 60~KB (YAML y fuente).
+
 %======================================================================
 \section{Limitaciones actuales}
 \label{sec:limites}
 
 \begin{itemize}
-  \item \texttt{build}, \texttt{detect} y \texttt{program} no existen aún. El bitstream
-    se puede generar a mano (ver la guía), pero UFBR todavía no escribe las restricciones.
+  \item \texttt{build} y \texttt{program} no existen aún. El bitstream se puede generar a
+    mano (ver la guía), pero UFBR todavía no escribe las restricciones.
+  \item El chip identifica la tarjeta solo si es único: con el xc7z020 hay 12 candidatas y
+    hay que elegir. Los datos USB aún no se usan para desempatar.
+  \item 15 plataformas de LiteX no se leen, y los conectores (Pmod, Arduino) de LiteX no se
+    importan como recursos porque LiteX no da su estándar.
+  \item El nombre de una tarjeta descargada sale del nombre del archivo
+    (\texttt{digilent pynq z1}) y su fabricante es \texttt{unknown}.
   \item Vivado no se puede instalar aquí. El flujo libre está instalado y genera
     bitstreams para la PYNQ-Z2, pero ninguno se ha probado en una tarjeta. Para programar
     por USB sin ser root hará falta una regla udev (eso sí requiere \texttt{sudo}).
@@ -680,13 +910,23 @@ la PYNQ-Z2 tiene 1\,724 líneas y el esquema, 169.
   \item El importador no reconoce \texttt{PULLUP} ni \texttt{DRIVE}, y deja muchos
     recursos de un solo pin.
   \item El fixture del curso es sintético.
-  \item Basys~3 tiene su XDC descargado, pero aún no tiene YAML (hito~7).
+  \item La Basys~3 ya no necesita un YAML propio: está en el catálogo
+    (\texttt{digilent-basys3}).
 \end{itemize}
 
 %======================================================================
 \section{Recomendaciones y próximos pasos}
 
 \begin{enumerate}
+  \item \textbf{Decidir si los pines de LiteX-boards son \texttt{documented}} (hoy sí) y si
+    la tarjeta que se recuerda para un cable debe mantenerse por defecto (hoy no).
+  \item \textbf{Cargar un blinky en la PYNQ-Z1} con el flujo libre (yosys, nextpnr-xilinx,
+    openFPGALoader): es la prueba que falta para dar por buenos a la vez el mapeo y el flujo.
+  \item \textbf{Hito R}: desempatar con los datos USB y con una fuente citada que relacione
+    tarjeta y cable (\texttt{openFPGALoader --list-boards}, la lista de apio); reconocer
+    iCE40, que no tiene IDCODE por JTAG; responder «es esta», «es una de estas» o «solo sé
+    el chip».
+  \item \textbf{Separar los LED RGB} que LiteX mete en \texttt{user\_led}.
   \item \textbf{Decidir la confianza de la dirección deducida del encabezado}
     (\texttt{documented} o \texttt{inferred}), porque desde el hito~3 decide si se pueden
     usar LEDs y botones sin \texttt{--allow-unverified}.
@@ -695,8 +935,6 @@ la PYNQ-Z2 tiene 1\,724 líneas y el esquema, 169.
     \texttt{xc7frames2bit}) escribe el XDC a partir de \clase{Mapping}, con
     \texttt{create\_clock} para cada reloj usado y \texttt{--dry-run}. Después, el de
     Vivado (Tcl non-project), aunque aquí no se pueda ejecutar.
-  \item \textbf{Probar en una tarjeta real} en cuanto haya acceso: primero un blinky, para
-    validar a la vez el flujo libre y el mapeo.
   \item \textbf{Tarjeta del flujo 100\,\% libre}: incorporar una tarjeta iCE40 o ECP5
     como prueba principal del flujo sin Vivado; su cadena (icestorm, trellis) ya está
     instalada y es más madura que openXC7.

@@ -90,8 +90,10 @@
   \large Universal FPGA Board Recognition\\[6pt]
   \Large Guía técnica del código\\[4pt]
   \normalsize Arquitectura, modelo de tarjeta, carga y validación, importadores,
-  entidad superior, mapeo de pines, línea de comandos, pruebas y recetas}
-\author{Estado del código en el commit \texttt{70e495f} (rama \texttt{ufbr-v0.1}, hitos 0 a 3)}
+  entidad superior, mapeo de pines, detección, catálogo de tarjetas de internet,
+  línea de comandos, pruebas y recetas}
+\author{Estado del código en el commit \texttt{c42dd70} (rama \texttt{ufbr-v0.1}, hitos 0 a 3,
+  detección y catálogo)}
 \date{}
 
 \begin{document}
@@ -100,7 +102,7 @@
 
 \begin{nota}[Cómo usar esta guía]
 La guía se lee con el código abierto al lado. Las referencias del tipo
-\lin{SourceCitations.java}{113} indican archivo y línea en el commit \texttt{70e495f}. Si el
+\lin{SourceCitations.java}{120} indican archivo y línea en el commit \texttt{c42dd70}. Si el
 código cambia, búscalas por el nombre del método.
 \begin{itemize}
   \item Las secciones~\ref{sec:general} a~\ref{sec:repositorio} dan la visión de conjunto.
@@ -108,6 +110,8 @@ código cambia, búscalas por el nombre del método.
     confianza, que es el núcleo de la seguridad del hardware.
   \item La sección~\ref{sec:mapeo} explica cómo se lee la entidad superior del VHDL
     (rangos y genéricos) y cómo se decide a qué pin va cada bit.
+  \item La sección~\ref{sec:catalogo} explica cómo se reconoce la tarjeta conectada y cómo
+    se descargan, se guardan y se borran las tarjetas del catálogo de internet.
   \item La sección~\ref{sec:flujos} sigue, paso a paso, lo que hace el código con cada
     comando.
   \item La sección~\ref{sec:clases} describe cada clase. El resto es referencia:
@@ -134,15 +138,21 @@ ufbr build top.vhd --board pynq-z2 --program
 \end{lstlisting}
 
 sin crear proyectos, sin elegir el \emph{part} y sin escribir archivos de restricciones.
-Toda la información de la tarjeta sale de una base propia, \archivo{boards/}, en la que
-cada dato cita el documento y la línea de donde se tomó.
+Toda la información de la tarjeta sale de una base en la que cada dato cita el documento y
+la línea de donde se tomó.
+
+La meta es reconocer \textbf{cualquier} tarjeta conectada sin que el usuario sepa cuál es.
+Para que el programa no pese, UFBR no trae cientos de tarjetas: incluye una base mínima
+(\archivo{boards/}, hoy solo la PYNQ-Z2) y \textbf{descarga de internet} la tarjeta que
+necesita desde el catálogo de LiteX-boards. Las descargadas que dejan de usarse se borran,
+salvo las que el usuario marca para mantener.
 
 UFBR es un proyecto \textbf{independiente del fabricante}. Vivado, Quartus o Gowin serán
 backends opcionales; el objetivo a largo plazo es un flujo completamente libre:
 GHDL (síntesis de VHDL) \flecha{} yosys \flecha{} nextpnr \flecha{} generador de
 bitstream \flecha{} openFPGALoader.
 
-\subsection{Qué hace hoy (hitos 0 a 3)}
+\subsection{Qué hace hoy}
 
 \begin{center}
 \begin{tabularx}{\textwidth}{@{}lX@{}}
@@ -153,16 +163,23 @@ Comando & Qué hace \\
 \texttt{ufbr boards} & Lista las tarjetas de la base y cuántos pines son confiables \\
 \texttt{ufbr boards show <id>} & Muestra la FPGA, los relojes, los recursos y la confianza y la fuente de cada dato \\
 \texttt{ufbr boards check} & Valida el esquema, las reglas y que cada cita sea real \\
-\texttt{ufbr import <xdc> --id <id>} & Genera un borrador de tarjeta a partir de un XDC master \\
+\texttt{ufbr boards search <texto>} & Busca en el catálogo de internet; lo descarga la primera vez \\
+\texttt{ufbr boards install|remove <id>} & Instala (y mantiene) o desinstala una tarjeta del catálogo \\
+\texttt{ufbr boards keep|unkeep|prune} & Marca qué tarjetas se mantienen; borra las demás \\
+\texttt{ufbr boards update} & Vuelve a descargar el catálogo \\
+\texttt{ufbr import <archivo> --id <id>} & Genera un borrador de tarjeta a partir de un XDC master o de una plataforma de LiteX-boards (\texttt{.py}) \\
 \texttt{ufbr ports <top.vhd>} & Muestra la entidad superior: genéricos y puertos con su dirección y su ancho; valida con GHDL si está \\
-\texttt{ufbr map <top.vhd> --board <id>} & Asigna cada bit de la entidad superior a un pin de la tarjeta y muestra la tabla \\
+\texttt{ufbr map <top.vhd> --board <id>} & Asigna cada bit de la entidad superior a un pin de la tarjeta y muestra la tabla; si la tarjeta está en el catálogo y no instalada, la descarga \\
+\texttt{ufbr detect} & Lista los USB y marca los adaptadores JTAG \\
+\texttt{ufbr detect --busdev <b:d> --cable <c>} & Lee la cadena JTAG con openFPGALoader y propone tarjetas (instaladas y de internet) \\
 \texttt{ufbr version}, \texttt{help} & Versión y ayuda \\
 \bottomrule
 \end{tabularx}
 \end{center}
 
-Aún no existen \texttt{build}, \texttt{detect} ni \texttt{program}. Responden con el hito
-que los traerá y el código de salida~3.
+Aún no existen \texttt{build} ni \texttt{program}. Responden con el hito que los traerá y el
+código de salida~3. En la GUI, la ventana «Conexiones FPGA» (F8) hace lo mismo que
+\texttt{detect} y tiene el botón «Tarjetas instaladas...» (sección~\ref{sec:gui}).
 
 \subsection{Relación con VHDLLearn}
 
@@ -189,11 +206,11 @@ CLI (\lin{App.java}{16}).
   doc/.style={draw=orange!70!black,fill=orange!5,align=center,font=\small,inner sep=4pt},
   flecha/.style={-{Stealth[length=2.2mm]},thick,black!60},
   ajeno/.style={caja,draw=blue!50!black,fill=blue!4}]
-  \node[futura] (fut)    at (5,2.4)    {backend \quad hw\\(hitos 4 a 6)};
+  \node[caja]   (fut)    at (5,2.4)    {\textbf{hw} \quad \textbf{store} \quad \textbf{litex}\\detección y catálogo\\(figura~\ref{fig:catalogo})};
   \node[caja]   (map)    at (-3.6,2.4) {\textbf{mapping}\\Annotation, Mapper,\\Mapping};
   \node[caja]   (hdl)    at (0.9,2.4)  {\textbf{hdl}\\HdlAnalyzer, TopLevel};
   \node[ajeno]  (vhdl)   at (0.9,4.4)  {\textbf{vhdl}: VhdlParser, ConstEval\\\textbf{ghdl}: GhdlRunner};
-  \node[caja]   (cli)    at (0,0)      {\textbf{cli}\\UfbrCli, BoardsCommand, ImportCommand,\\PortsCommand, MapCommand, Args};
+  \node[caja]   (cli)    at (0,0)      {\textbf{cli}\\UfbrCli, BoardsCommand, ImportCommand,\\PortsCommand, MapCommand,\\DetectCommand, Args};
   \node[doc]    (yaml)   at (-5.2,0)   {\archivo{boards/*.yaml}\\\archivo{boards/sources/}};
   \node[caja]   (tools)  at (5,0)      {\textbf{tools}\\ToolInventory};
   \node[caja]   (repo)   at (-4,-2.2)  {\textbf{board}\\BoardRepository};
@@ -217,14 +234,15 @@ CLI (\lin{App.java}{16}).
   \draw[flecha] (json) -- (schema);
   \draw[flecha] (imp) -- (model);
   \draw[flecha] (loader.east) to[out=0,in=150] (model.north west);
-  \draw[flecha,dashed,black!40] (cli) -- (fut);
+  \draw[flecha] (cli) -- (fut);
   \draw[flecha] (cli) -- (map);
   \draw[flecha] (cli) -- (hdl);
   \draw[flecha] (map) -- (hdl);
   \draw[flecha] (hdl) -- (vhdl);
 \end{tikzpicture}
 \caption{Paquetes de UFBR. Las flechas indican «usa». En azul, los paquetes compartidos con
-la GUI de VHDLLearn; en gris, los módulos de los hitos siguientes.}
+la GUI de VHDLLearn. Los backends (hitos 4 a 6) aún no existen. La detección y el catálogo
+se detallan en la figura~\ref{fig:catalogo}.}
 \end{figure}
 
 \begin{itemize}
@@ -232,8 +250,8 @@ la GUI de VHDLLearn; en gris, los módulos de los hitos siguientes.}
     lógica salvo consultas (\metodo{trusted()}, \metodo{label()}).
   \item \textbf{board}: convierte un YAML en un \clase{Board} y dice qué está mal. La
     carga tiene tres pasos (sintaxis, esquema y reglas) más la comprobación de citas.
-  \item \textbf{importer}: convierte documentos de terceros (por ahora, XDC master) en un
-    \clase{Board} borrador.
+  \item \textbf{importer}: convierte documentos de terceros en un \clase{Board} borrador. El
+    de XDC master está aquí; el de LiteX-boards, en \textbf{litex}.
   \item \textbf{tools} y \textbf{util}: catálogo de herramientas externas y ejecución de
     procesos. \clase{GhdlRunner}, de la GUI, también usa \textbf{util}.
   \item \textbf{hdl}: lee la entidad superior de un archivo VHDL con el analizador de
@@ -242,11 +260,18 @@ la GUI de VHDLLearn; en gris, los módulos de los hitos siguientes.}
   \item \textbf{mapping}: lee las anotaciones \texttt{-- ufbr:} y decide a qué pin de la
     tarjeta va cada bit, aplicando la regla de confianza. Trabaja sobre el \textbf{model}
     (la flecha no se dibuja para no cruzar la figura).
+  \item \textbf{hw}: lista los USB, lee la cadena JTAG con openFPGALoader, propone las
+    tarjetas que llevan ese chip y recuerda qué adaptador es qué tarjeta.
+  \item \textbf{litex}: lee plataformas de LiteX-boards (código Python) sin ejecutarlas y
+    las convierte en un \clase{Board}.
+  \item \textbf{store}: la única parte que usa internet. Descarga el catálogo y las
+    tarjetas, las guarda en el disco del usuario y borra las que no se mantienen.
   \item \textbf{cli}: analiza los argumentos, llama a lo anterior e imprime. Ningún otro
     paquete escribe en la consola.
 \end{itemize}
 
-Por ahora todo es un solo hilo: el CLI ejecuta cada comando de principio a fin. Los
+El CLI es de un solo hilo: ejecuta cada comando de principio a fin. La GUI hace las
+descargas y la lectura de JTAG en un \texttt{SwingWorker}, fuera del hilo de Swing. Los
 procesos externos (\texttt{--version} de cada herramienta, \texttt{ghdl -s}) se lanzan con
 \clase{ProcessRunner}, que lee su salida en un hilo auxiliar.
 
@@ -273,11 +298,22 @@ VHDLLearn/
     │   ├── util/            Executables, ProcessRunner
     │   ├── vhdl/            VhdlParser, Design, ConstEval (compartidos con la GUI)
     │   ├── ghdl/ ...        (VHDLLearn)
-    │   └── ufbr/{cli, model, board, importer, tools, hdl, mapping}
+    │   ├── ui/              ... FpgaConnectionsDialog, InstalledBoardsDialog
+    │   └── ufbr/{cli, model, board, importer, tools, hdl, mapping, hw, litex, store}
     ├── main/resources/ufbr/board.schema.json
     └── test/
         ├── java/com/vhdllearn/{util, ghdl, vhdl, ufbr/...}
-        └── resources/ufbr/xdc/pynq_c_sintetico.xdc
+        └── resources/ufbr/
+            ├── xdc/pynq_c_sintetico.xdc
+            ├── openfpgaloader/      salidas reales de --list-cables y --list-fpga
+            └── litex/               6 plataformas reales de LiteX-boards (BSD-2-Clause)
+
+~/.local/share/ufbr/             datos del usuario (o $UFBR_DATA)
+├── catalog/litex-boards.json    índice del catálogo (~130 KB)
+├── boards/<id>.yaml             tarjetas descargadas
+├── boards/sources/<id>/<plataforma>.py
+└── installed.json               origen, último uso y «mantener» de cada una
+~/.config/ufbr/probes.json       qué adaptador USB es qué tarjeta
 \end{Verbatim}
 
 \begin{cuidado}[Lo que no se debe editar a mano]
@@ -628,6 +664,215 @@ explicación breve. \metodo{clocks()} (\lin{Mapping.java}{49}) da los relojes us
 backend necesitará para su \texttt{create\_clock}.
 
 %======================================================================
+\section{Detección y catálogo de tarjetas}
+\label{sec:catalogo}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  caja/.style={draw=teal!60!black,fill=teal!5,rounded corners=2pt,align=center,
+    font=\small,minimum height=8mm,inner sep=4pt},
+  doc/.style={draw=orange!70!black,fill=orange!5,align=center,font=\small,inner sep=4pt},
+  red/.style={draw=blue!50!black,fill=blue!4,align=center,font=\small,inner sep=4pt,rounded corners=2pt},
+  flecha/.style={-{Stealth[length=2.2mm]},thick,black!60},
+  lbl/.style={font=\scriptsize,text=black!60}]
+  \node[caja] (usb)  at (-6,3)   {\textbf{UsbScanner}\\\archivo{/sys/bus/usb}};
+  \node[caja] (ofl)  at (-2.2,3) {\textbf{OpenFpgaLoader}\\\texttt{--detect}};
+  \node[caja] (rec)  at (2.4,3)  {\textbf{BoardRecognizer}\\chip \flecha{} tarjetas};
+  \node[caja] (kp)   at (7,3)    {\textbf{KnownProbes}\\\archivo{probes.json}};
+  \node[red]  (gh)   at (-6,0)   {GitHub\\zip de master\\(1,3 MB)};
+  \node[caja] (cat)  at (-2.2,0) {\textbf{LitexCatalog}\\+ \textbf{LitexImporter}};
+  \node[doc]  (idx)  at (2.4,0)  {\archivo{litex-boards.json}\\(130 KB)};
+  \node[caja] (svc)  at (7,0)    {\textbf{BoardService}};
+  \node[red]  (raw)  at (-6,-2.6){GitHub\\un \texttt{.py}\\(10--40 KB)};
+  \node[caja] (st)   at (-2.2,-2.6){\textbf{BoardStore}\\SHA-256, validación};
+  \node[doc]  (dir)  at (2.4,-2.6){\archivo{boards/<id>.yaml}\\+ fuente};
+  \node[caja] (repo) at (7,-2.6) {\textbf{BoardRepository}\\incluida + instaladas};
+  \draw[flecha] (usb) -- (ofl);
+  \draw[flecha] (ofl) -- node[above,lbl]{modelo} (rec);
+  \draw[flecha] (rec) -- node[above,lbl]{recordar} (kp);
+  \draw[flecha] (gh) -- (cat);
+  \draw[flecha] (cat) -- (idx);
+  \draw[flecha] (idx) -- (svc);
+  \draw[flecha] (rec.south east) to[out=-30,in=120] node[right,lbl]{chip} (svc.north);
+  \draw[flecha] (raw) -- (st);
+  \draw[flecha] (st) -- (dir);
+  \draw[flecha] (dir) -- (repo);
+  \draw[flecha] (svc) -- node[right,lbl]{install / use} (repo);
+  \draw[flecha] (repo.north west) to[out=150,in=-60] (rec.south);
+\end{tikzpicture}
+\caption{Arriba, la detección (paquete \textbf{hw}): del USB al chip y del chip a las
+tarjetas candidatas. Abajo, el catálogo (paquetes \textbf{litex} y \textbf{store}): un índice
+que se descarga una vez y tarjetas que se descargan una a una cuando hacen falta.}
+\label{fig:catalogo}
+\end{figure}
+
+\subsection{Detección (\archivo{ufbr.hw})}
+
+\begin{enumerate}
+  \item \metodo{UsbScanner.scan} (\lin{UsbScanner.java}{27}) lee
+    \archivo{/sys/bus/usb/devices}, sin permisos: VID:PID, fabricante, producto, número de
+    serie y nodo de dispositivo. Se puede apuntar a otro árbol con
+    \texttt{-Dufbr.usb.sysfs} para las pruebas.
+  \item \clase{OpenFpgaLoader} (\lin{OpenFpgaLoader.java}{91}) localiza el programa y lee
+    sus catálogos (\texttt{--list-cables}, \texttt{--list-fpga}). Un USB cuyo VID:PID es
+    el de un cable conocido se marca como adaptador JTAG (ámbar en la GUI).
+  \item \metodo{detect} (\lin{OpenFpgaLoader.java}{129}) ejecuta
+    \texttt{openFPGALoader -c <cable> --busdev-num <b:d> --detect} y
+    \metodo{parseDetect} (\lin{OpenFpgaLoader.java}{207}) convierte la salida en una lista
+    de \clase{ChainDevice} (posición, IDCODE, fabricante, familia, modelo). En un Zynq la
+    cadena tiene dos elementos: el procesador ARM y la FPGA.
+  \item \metodo{BoardRecognizer.recognize} (\lin{BoardRecognizer.java}{58}) compara el
+    modelo de cada FPGA de la cadena con el \texttt{fpga.device} de cada tarjeta, por
+    prefijo: \texttt{xc7a35} coincide con \texttt{xc7a35t} y con \texttt{xc7a35ti}.
+  \item Al confirmar una tarjeta, \clase{KnownProbes} (\lin{KnownProbes.java}{51}) guarda
+    la asociación adaptador \flecha{} tarjeta con la clave \texttt{VID:PID\#serie}
+    (\lin{UsbDevice.java}{56}); sin número de serie, el puerto USB.
+\end{enumerate}
+
+\begin{nota}[Probado con una PYNQ-Z1 real]
+El 2026-11-11 se conectó una PYNQ-Z1 (adaptador Digilent Adept, 0403:6010). La cadena fue
+ARM Cortex-A9 (0x4ba00477) + xc7z020 (0x03727093), la misma que simula
+\clase{HwTest}. El chip da 12 candidatas; ver el informe.
+\end{nota}
+
+\subsection{El lector de Python (\clase{Py})}
+
+Las plataformas de LiteX-boards son módulos de Python. Ejecutarlos exigiría Python y
+LiteX, y además ejecutar código descargado de internet. \clase{Py} solo los \emph{lee}:
+
+\begin{itemize}
+  \item \metodo{Lexer.logicalLines} (\lin{Py.java}{334}) parte el texto en tokens con su
+    línea y columna y los agrupa en líneas lógicas (una lista que ocupa diez líneas físicas
+    es una sola). Entiende comentarios, cadenas simples y triples, prefijos
+    \texttt{r}/\texttt{f}/\texttt{b}, números con exponente y continuación con
+    \texttt{\textbackslash}.
+  \item \metodo{parse} (\lin{Py.java}{150}) recorre las líneas lógicas con una pila de
+    ámbitos por sangría y guarda las asignaciones del módulo, las clases con sus atributos
+    y, de cada método, sus parámetros con valor por defecto, sus asignaciones locales, sus
+    llamadas y sus \texttt{assert x in [...]}.
+  \item Las expresiones forman un árbol de \clase{Value} (\lin{Py.java}{23}): \clase{Str},
+    \clase{Num}, \clase{Seq}, \clase{Dict}, \clase{Call}, \clase{Name}, \clase{Bin},
+    \clase{Sub}, \clase{FStr} y \clase{Opaque}. \clase{Str} guarda las líneas de cada trozo
+    (\texttt{"A1 " "A2"} en dos líneas) para poder citarlas.
+  \item Lo que no entiende (comprensiones, condicionales, \texttt{lambda}) es un
+    \clase{Opaque} con el motivo. \metodo{bracketed} (\lin{Py.java}{671}) salta al cierre
+    del paréntesis correspondiente, así que un detalle raro no arruina el resto del archivo.
+\end{itemize}
+
+\subsection{El importador de LiteX (\clase{LitexImporter})}
+
+\begin{enumerate}
+  \item \metodo{Platform.find} (\lin{LitexImporter.java}{119}) busca la clase
+    \texttt{Platform} y, en su \texttt{\_\_init\_\_}, la llamada
+    \texttt{XxxPlatform.\_\_init\_\_(self, part, io, connectors, ...)}.
+  \item \clase{Eval} (\lin{LitexImporter.java}{232}) resuelve nombres sin ejecutar nada:
+    variables locales anteriores a la línea, valores por defecto de los parámetros y
+    asignaciones del módulo, incluidos los \texttt{+=} (\lin{LitexImporter.java}{322}).
+    También suma listas y cadenas, hace aritmética, indexa diccionarios y rellena f-strings
+    sencillas. Anota las líneas que atraviesa para citarlas.
+  \item \metodo{Variants.of} (\lin{LitexImporter.java}{186}) busca un parámetro que
+    \emph{cambie el part}: sus valores salen de un \texttt{assert device in [...]} (ULX3S) o
+    de las claves de un \texttt{\{...\}[variant]} (Arty). Cada valor es una tarjeta del
+    catálogo.
+  \item \metodo{fpga} (\lin{LitexImporter.java}{500}): si el part es un literal en la línea
+    del constructor, es \texttt{documented} con esa línea; si se calcula, \texttt{inferred}
+    citando las líneas usadas. \clase{PartSplit} (\lin{PartSplit.java}{25}) lo separa en
+    dispositivo, encapsulado y velocidad para Xilinx, ECP5, Nexus, iCE40 y Gowin; en Gowin se
+    usa el \texttt{devicename} (\texttt{GW1NR-9C}), que es el nombre que dan las
+    herramientas. Lo demás conserva el part entero como dispositivo.
+  \item \metodo{readConnectors} (\lin{LitexImporter.java}{555}) lee
+    \texttt{\_connectors}, en forma de cadena (\texttt{"Y18 Y19 ..."}, posición = índice;
+    \texttt{-} es «sin pin») o de diccionario.
+  \item \metodo{readIo} (\lin{LitexImporter.java}{610}) recorre \texttt{\_io} y las
+    \texttt{add\_extension} con listas. \metodo{pins} (\lin{LitexImporter.java}{690})
+    resuelve \texttt{pmoda:2} con el conector y cita la línea de la E/S, la del conector y la
+    del \texttt{IOStandard}. Un \texttt{Pins(54)} (puertos del PS7, sin pin físico) se
+    ignora.
+  \item \metodo{group} (\lin{LitexImporter.java}{742}) agrupa por nombre: relojes
+    (\texttt{default\_clk\_name}, \texttt{clk100}, \texttt{sysclk}...), vectores
+    (\texttt{user\_led} 0..$n$ con un pin cada uno), recursos con subseñales y recursos
+    sueltos (\texttt{serial0}, \texttt{serial1}).
+  \item \metodo{dropConflictingStandards} (\lin{LitexImporter.java}{823}): si un mismo pin
+    aparece con dos estándares (un SMA como LVDS y como LVCMOS), su estándar queda
+    \texttt{unknown} en todos sus usos. El validador lo exige y no se sabe cuál es el bueno.
+  \item \metodo{addResource} (\lin{LitexImporter.java}{852}) pone la clase por el nombre
+    (\metodo{kindOf}, \lin{LitexImporter.java}{916}), la dirección por la clase (la misma
+    regla que el XDC), activo a nivel bajo \texttt{documented} si hay \texttt{Inverted()} e
+    \texttt{inferred} si el nombre acaba en \texttt{\_n}.
+  \item \metodo{frequency} (\lin{LitexImporter.java}{883}): \texttt{default\_clk\_period} o
+    un \texttt{add\_period\_constraint} del reloj, \texttt{documented}; si no, la frecuencia
+    del nombre (\texttt{clk25}), \texttt{inferred}. \clase{SourceCitations} sabe comprobar
+    esas líneas (\lin{SourceCitations.java}{41}).
+\end{enumerate}
+
+\subsection{Catálogo, instalación y limpieza (\archivo{ufbr.store})}
+
+\begin{itemize}
+  \item \metodo{LitexCatalog.download} (\lin{LitexCatalog.java}{115}) hace \textbf{una
+    sola petición}: el zip de la rama \texttt{master}. GitHub guarda el commit en el
+    comentario del zip y \metodo{zipComment} (\lin{LitexCatalog.java}{130}) lo lee; si
+    faltara, se pregunta a la API. \metodo{fromZip} (\lin{LitexCatalog.java}{144}) importa
+    cada plataforma y cada variante \emph{en memoria} y la valida entera
+    (\metodo{prepare}, \lin{LitexCatalog.java}{213}). Del zip solo queda el índice: id,
+    archivo, SHA-256, part, recuentos de LED, botones e interruptores, y si es instalable.
+  \item Ids: \texttt{tul\_pynq\_z2.py} \flecha{} \texttt{tul-pynq-z2}; una variante se
+    añade sin repetir palabras (\metodo{variantId}, \lin{LitexCatalog.java}{236}):
+    \texttt{digilent-arty-s7} + \texttt{s7-25} \flecha{} \texttt{digilent-arty-s7-25}.
+  \item \metodo{BoardService.install} (\lin{BoardService.java}{130}) descarga solo ese
+    archivo, del mismo commit que el índice. \metodo{BoardStore.installLitex}
+    (\lin{BoardStore.java}{117}) comprueba que su SHA-256 sea el del índice, lo importa, lo
+    valida (esquema, reglas y citas) y escribe la fuente y el YAML; después lo vuelve a
+    cargar desde el disco. Si algo falla, no queda nada escrito.
+  \item \metodo{remoteCandidates} (\lin{BoardService.java}{100}) busca en el índice los
+    chips de la cadena JTAG y quita las tarjetas ya disponibles. Si no hay ninguna y el
+    índice tiene más de 7 días, lo descarga de nuevo y repite.
+  \item \metodo{BoardRepository.standard} (\lin{BoardRepository.java}{72}) es la base
+    incluida más el directorio de instaladas (\metodo{layered},
+    \lin{BoardRepository.java}{56}); si un id está en las dos, gana la incluida.
+    \metodo{isIn} (\lin{BoardRepository.java}{113}) dice de qué capa viene una tarjeta.
+\end{itemize}
+
+\begin{nota}[La regla de limpieza]
+Cada tarjeta instalada lleva \texttt{keep}. Lo que instala el usuario
+(\texttt{boards install}, «Instalar y mantener») lleva \texttt{keep = true}; lo que descarga
+UFBR al reconocer o al mapear, \texttt{false}. \metodo{BoardService.use}
+(\lin{BoardService.java}{147}) apunta el uso y llama a \metodo{BoardStore.prune}
+(\lin{BoardStore.java}{181}), que borra las demás sin \texttt{keep}. Lo llaman «Recordar
+esta tarjeta», \texttt{detect} cuando descarga y \texttt{map}. Una tarjeta borrada se vuelve
+a descargar si se reconecta.
+\end{nota}
+
+\begin{cuidado}[Una sola puerta a internet]
+Solo \clase{Fetcher} (\lin{Fetcher.java}{31}) abre conexiones: \texttt{GET} con el cliente
+HTTP de Java, \texttt{User-Agent} genérico, sin datos del usuario y con un reintento ante
+cortes (\lin{Fetcher.java}{63}). \metodo{Fetcher.offline} (\texttt{--offline}) y las pruebas
+no se conectan. No hace falta ninguna biblioteca nueva.
+\end{cuidado}
+
+\subsection{La GUI}
+\label{sec:gui}
+
+\begin{itemize}
+  \item \clase{FpgaConnectionsDialog}: al pulsar «Reconocer», \metodo{showRecognition}
+    (\lin{FpgaConnectionsDialog.java}{548}) muestra la cadena y las tarjetas instaladas, y
+    \metodo{searchOnline} (\lin{FpgaConnectionsDialog.java}{596}) añade en segundo plano las
+    de internet («se descargará de internet»). Solo se preselecciona una si es la única
+    candidata (\lin{FpgaConnectionsDialog.java}{629}). \metodo{rememberSelected}
+    (\lin{FpgaConnectionsDialog.java}{647}) descarga la tarjeta si hace falta y
+    \metodo{remember} (\lin{FpgaConnectionsDialog.java}{694}) la recuerda y limpia.
+  \item El botón «Tarjetas instaladas...» (\lin{FpgaConnectionsDialog.java}{176}) abre
+    \clase{InstalledBoardsDialog}, con dos pestañas. En «Instaladas», la casilla
+    «Mantener» llama a \metodo{setKeep} (\lin{InstalledBoardsDialog.java}{168}), y hay
+    «Desinstalar» y «Borrar las no marcadas» (\lin{InstalledBoardsDialog.java}{230}). En
+    «Añadir desde internet» se busca en el catálogo (\lin{InstalledBoardsDialog.java}{329})
+    y se instala con \texttt{keep = true} (\lin{InstalledBoardsDialog.java}{355}).
+  \item Toda la red va por \metodo{background} (\lin{InstalledBoardsDialog.java}{390}), un
+    \texttt{SwingWorker}. Ninguna de las dos ventanas tiene lógica propia: todo está en
+    \archivo{ufbr.store}.
+\end{itemize}
+
+%======================================================================
 \section{Recorridos por el código}
 \label{sec:flujos}
 
@@ -640,24 +885,27 @@ java -cp target/VHDLLearn-1.0-SNAPSHOT.jar com.vhdllearn.ufbr.cli.UfbrCli <args>
 \end{lstlisting}
     Con \texttt{java -jar ... <comando>}, \clase{App.main} ve argumentos
     (\lin{App.java}{16}) y llama a \metodo{UfbrCli.main}.
-  \item \metodo{UfbrCli.run} (\lin{UfbrCli.java}{70}) elige el comando con un
+  \item \metodo{UfbrCli.run} (\lin{UfbrCli.java}{83}) elige el comando con un
     \texttt{switch}. \texttt{boards}, \texttt{import}, \texttt{ports} y \texttt{map} se
-    ejecutan dentro de \metodo{usage} (\lin{UfbrCli.java}{108}), que convierte una
+    ejecutan dentro de \metodo{usage} (\lin{UfbrCli.java}{123}), que convierte una
     \clase{Args.UsageException} en mensaje y código~2.
   \item La base de tarjetas se elige así: \texttt{--boards-dir}, luego
     \texttt{-Dufbr.boards} o la variable \texttt{UFBR\_BOARDS}, y si no, la copia incluida
-    en el jar (\lin{BoardRepository.java}{48}).
+    en el jar más las tarjetas instaladas (\lin{BoardRepository.java}{72}). El directorio de
+    datos lo da \metodo{BoardService.dataDir} (\lin{BoardService.java}{50}):
+    \texttt{-Dufbr.data}, \texttt{UFBR\_DATA}, \texttt{\$XDG\_DATA\_HOME/ufbr} o
+    \archivo{\textasciitilde/.local/share/ufbr}.
 \end{enumerate}
 
 \subsection{\texttt{ufbr boards check}}
 
 \begin{enumerate}
-  \item \metodo{BoardsCommand.check} (\lin{BoardsCommand.java}{128}) obtiene las entradas.
+  \item \metodo{BoardsCommand.check} (\lin{BoardsCommand.java}{298}) obtiene las entradas.
     Sin argumentos usa todas las de la base; con argumentos, un id o la ruta de un
     \texttt{.yaml}.
-  \item \metodo{BoardRepository.load} (\lin{BoardRepository.java}{119}) lee el archivo y
+  \item \metodo{BoardRepository.load} (\lin{BoardRepository.java}{157}) lee el archivo y
     llama a \metodo{BoardLoader.parse} pasándole \metodo{readSource}
-    (\lin{BoardRepository.java}{136}). Ese lector solo deja leer archivos dentro de la
+    (\lin{BoardRepository.java}{183}). Ese lector solo deja leer archivos dentro de la
     raíz de la base. Después comprueba que el \texttt{id} coincida con el nombre del
     archivo.
   \item \metodo{BoardLoader.parse} (\lin{BoardLoader.java}{38}) hace cuatro pasos:
@@ -679,24 +927,24 @@ java -cp target/VHDLLearn-1.0-SNAPSHOT.jar com.vhdllearn.ufbr.cli.UfbrCli <args>
 
 \subsection{Comprobación de citas}
 
-\metodo{SourceCitations.run} (\lin{SourceCitations.java}{57}):
+\metodo{SourceCitations.run} (\lin{SourceCitations.java}{64}):
 
 \begin{enumerate}
   \item Para cada documento de \texttt{sources}, comprueba que exista y que su SHA-256
     coincida.
-  \item Para cada dato confiable, \metodo{cited} (\lin{SourceCitations.java}{160}) exige
+  \item Para cada dato confiable, \metodo{cited} (\lin{SourceCitations.java}{174}) exige
     la forma \texttt{archivo:línea[,línea]} (\lin{SourceCitations.java}{34}), que el
     archivo esté declarado y que la línea exista. Devuelve el texto de esas líneas. Una
     cita de otra forma (\texttt{Manual p.~12}) es solo un aviso, porque no se puede
     comprobar automáticamente.
   \item Comprueba el contenido:
     \begin{itemize}
-      \item \metodo{pin} (\lin{SourceCitations.java}{113}): la línea contiene el pin y el
-        estándar como \emph{palabras completas} (\lin{SourceCitations.java}{198}). Así,
+      \item \metodo{pin} (\lin{SourceCitations.java}{120}): la línea contiene el pin y el
+        estándar como \emph{palabras completas} (\lin{SourceCitations.java}{212}). Así,
         \texttt{3} no coincide dentro de \texttt{35} ni de \texttt{LVCMOS33}.
-      \item \metodo{frequency} (\lin{SourceCitations.java}{132}): un
+      \item \metodo{frequency} (\lin{SourceCitations.java}{139}): un
         \texttt{-period}~$T$ con $|10^9/T - f| \le 10^{-4} f$
-        (\lin{SourceCitations.java}{147}), o un atributo \texttt{frequency value="f"}.
+        (\lin{SourceCitations.java}{161}), o un atributo \texttt{frequency value="f"}.
       \item Datos de texto (\texttt{part}, \texttt{vendor}, \texttt{device}...): la línea
         contiene el valor, sin distinguir mayúsculas.
       \item Dirección, polaridad y pull: solo que la cita exista, porque su valor no
@@ -741,7 +989,7 @@ java -cp target/VHDLLearn-1.0-SNAPSHOT.jar com.vhdllearn.ufbr.cli.UfbrCli <args>
 \clase{ExternalTool.CATALOG} (\lin{ExternalTool.java}{33}), busca cada ejecutable con
 \clase{Executables} y, si lo encuentra, ejecuta sus argumentos de versión con 30~s de
 límite y se queda con la primera línea. \metodo{UfbrCli.doctor}
-(\lin{UfbrCli.java}{151}) imprime la lista agrupada por función. Las suites de los
+(\lin{UfbrCli.java}{182}) imprime la lista agrupada por función. Las suites de los
 fabricantes aparecen como «Suite del fabricante (opcional)».
 
 \subsection{\texttt{ufbr ports}}
@@ -760,22 +1008,50 @@ fabricantes aparecen como «Suite del fabricante (opcional)».
 \subsection{\texttt{ufbr map}}
 
 \begin{enumerate}
-  \item \metodo{MapCommand.run} (\lin{MapCommand.java}{42}) exige \texttt{--board} (o
+  \item \metodo{MapCommand.run} (\lin{MapCommand.java}{46}) exige \texttt{--board} (o
     \texttt{-b}) y abre la base como \texttt{boards}, respetando \texttt{--boards-dir}. Si la
-    descripción de la tarjeta tiene errores, se para y los muestra: no se mapea contra una
-    tarjeta que no pasa \texttt{boards check}.
+    tarjeta no está y no se dio \texttt{--boards-dir}, \metodo{fromCatalog}
+    (\lin{MapCommand.java}{159}) la instala si está en el catálogo \emph{ya descargado} (no
+    descarga el catálogo: eso lo hacen \texttt{detect} y \texttt{boards search}). Luego la
+    marca como usada y borra las descargadas que no se mantienen (\lin{MapCommand.java}{75}).
+    Si la descripción de la tarjeta tiene errores, se para y los muestra: no se mapea contra
+    una tarjeta que no pasa \texttt{boards check}.
   \item Analiza el VHDL con \clase{HdlAnalyzer} y lee las anotaciones con
     \metodo{Annotation.parse}.
   \item Si hay entidad, llama a \metodo{Mapper.map} (\lin{Mapper.java}{110}). Dentro,
     \metodo{run} (\lin{Mapper.java}{126}) recorre los puertos: anotación entera, anotaciones
     por bits o convención; después comprueba los pines compartidos.
-  \item Solo si no hay ningún error (\lin{MapCommand.java}{85}) imprime la tabla (bit,
+  \item Solo si no hay ningún error (\lin{MapCommand.java}{104}) imprime la tabla (bit,
     dirección, recurso, pin, estándar, confianza, origen) y los relojes usados con su
     frecuencia y su cita. Con errores no la imprime, para no mostrar como válida una
     conexión que no lo es.
   \item Si se usó algún dato no confiable gracias a \texttt{--allow-unverified}, termina
     con un «$\triangle$~ATENCIÓN» en la salida de error.
 \end{enumerate}
+
+\subsection{\texttt{ufbr detect --busdev <b:d> --cable <c>}}
+
+\begin{enumerate}
+  \item \metodo{DetectCommand.run} (\lin{DetectCommand.java}{57}) busca el USB, comprueba
+    que el cable exista en openFPGALoader y que el nodo de dispositivo sea escribible (si no,
+    explica la regla udev y no ejecuta nada).
+  \item Lee la cadena JTAG y llama a \clase{BoardRecognizer} con la base estándar.
+  \item Sin \texttt{--offline} ni \texttt{--boards-dir}, pide a \clase{BoardService} las
+    candidatas de internet (\lin{DetectCommand.java}{114}); si el catálogo no está, lo
+    descarga y lo avisa.
+  \item Si no hay ninguna instalada y en internet hay exactamente una, la descarga, la usa
+    y repite el reconocimiento (\lin{DetectCommand.java}{120}). Si hay varias, las lista y
+    no elige: «Instala la tuya con: \texttt{ufbr boards install <id>}».
+\end{enumerate}
+
+\subsection{\texttt{ufbr boards search} e \texttt{install}}
+
+\metodo{search} (\lin{BoardsCommand.java}{110}) obtiene el catálogo (lo descarga si no
+está) y filtra por palabras en el id, el part, el nombre y el fabricante; todas tienen que
+aparecer. \metodo{install} (\lin{BoardsCommand.java}{141}) llama a
+\metodo{BoardService.install} con \texttt{keep = true} para cada id. \metodo{list}
+(\lin{BoardsCommand.java}{213}) añade la columna ORIGEN (incluida, descargada, descargada y
+mantenida) y, al final, el espacio ocupado y la fecha del catálogo.
 
 %======================================================================
 \section{Clases}
@@ -784,7 +1060,7 @@ fabricantes aparecen como «Suite del fabricante (opcional)».
 \subsection{\clase{UfbrCli} y \clase{Args}}
 \begin{ficha}
 Rol & Punto de entrada del CLI. Decide el comando, define los códigos de salida y la ayuda. \\
-Estado & \texttt{out}, \texttt{err}, \texttt{ToolInventory}, la fábrica de \clase{BoardRepository} y la de \clase{HdlAnalyzer} (con o sin GHDL), todo inyectable para las pruebas. \\
+Estado & \texttt{out}, \texttt{err}, \texttt{ToolInventory}, la fábrica de \clase{BoardRepository}, la de \clase{HdlAnalyzer} (con o sin GHDL) y la de \clase{BoardService} (con o sin conexión), todo inyectable para las pruebas. \\
 Métodos & \metodo{run(String[])}, \metodo{doctor}, \metodo{usage}, \metodo{printHelp}. \\
 Salida & 0 bien, 1 fallo, 2 error de uso, 3 no implementado. \\
 \clase{Args} & \metodo{parse} (\lin{Args.java}{35}): posicionales, \texttt{--op valor}, \texttt{--op=valor} y banderas. Rechaza opciones desconocidas o repetidas. \\
@@ -792,8 +1068,8 @@ Salida & 0 bien, 1 fallo, 2 error de uso, 3 no implementado. \\
 
 \subsection{\clase{BoardsCommand} e \clase{ImportCommand}}
 \begin{ficha}
-Rol & Subcomandos \texttt{boards} (\texttt{list}, \texttt{show}, \texttt{check}) e \texttt{import}. \\
-Comunica & \clase{BoardRepository}, \clase{Importers}, \clase{BoardYaml}. Solo imprimen; no validan por su cuenta. \\
+Rol & Subcomandos \texttt{boards} (\texttt{list}, \texttt{show}, \texttt{check}, \texttt{search}, \texttt{install}, \texttt{remove}, \texttt{keep}, \texttt{unkeep}, \texttt{prune}, \texttt{update}) e \texttt{import}. \\
+Comunica & \clase{BoardRepository}, \clase{BoardService}, \clase{Importers}, \clase{BoardYaml}. Solo imprimen; no validan por su cuenta. \\
 \end{ficha}
 
 \subsection{\clase{PortsCommand} y \clase{MapCommand}}
@@ -832,8 +1108,8 @@ Extra & \metodo{sha256} es público; lo usan el importador y las pruebas. \\
 
 \subsection{\clase{BoardRepository}}
 \begin{ficha}
-Rol & Abre una base de tarjetas: un directorio con \texttt{<id>.yaml} y \archivo{sources/}. \\
-Origen & \metodo{fromDirectory}, \metodo{standard}, \metodo{bundled} (\lin{BoardRepository.java}{57}). Para la base del jar se abre un \texttt{FileSystem} sobre el propio jar, así que se recorre como un directorio normal. \\
+Rol & Abre una base de tarjetas: uno o varios directorios (capas) con \texttt{<id>.yaml} y \archivo{sources/}. Cada tarjeta comprueba sus citas con las fuentes de \emph{su} capa. \\
+Origen & \metodo{fromDirectory}, \metodo{standard}, \metodo{bundled} (\lin{BoardRepository.java}{81}). Para la base del jar se abre un \texttt{FileSystem} sobre el propio jar, así que se recorre como un directorio normal. \\
 Seguridad & \metodo{readSource} normaliza la ruta y no permite salir de la raíz (\texttt{../}). \\
 \end{ficha}
 
@@ -841,7 +1117,7 @@ Seguridad & \metodo{readSource} normaliza la ruta y no permite salir de la raíz
 \begin{ficha}
 Rol & Interfaz común de importación (\lin{Importer.java}{18}): \metodo{id}, \metodo{description}, \metodo{accepts}, \metodo{available}, \metodo{importFrom(Request)} \flecha{} \texttt{Result(Board, issues)}. \\
 \clase{Request} & \texttt{file}, \texttt{boardId}, \texttt{citeAs} (cómo se citará el archivo en \texttt{source}, relativo a \archivo{boards/}) y \texttt{url}. \\
-Stubs & \texttt{pdf}, \texttt{vivado-board}, \texttt{litex} (\lin{PendingImporter.java}{14}). Devuelven \texttt{available() = false} y lanzan \texttt{UnsupportedOperationException}. \\
+Stubs & \texttt{pdf} y \texttt{vivado-board} (\lin{PendingImporter.java}{14}). Devuelven \texttt{available() = false} y lanzan \texttt{UnsupportedOperationException}. El de \texttt{litex} se sustituyó por \clase{LitexImporter}. \\
 Registro & \clase{Importers.ALL} (\lin{Importers.java}{10}); \metodo{forFile} devuelve el primero que acepta el archivo. \\
 \end{ficha}
 
@@ -850,6 +1126,34 @@ Registro & \clase{Importers.ALL} (\lin{Importers.java}{10}); \metodo{forFile} de
 Rol & XDC master estilo Digilent/TUL \flecha{} \clase{Board} borrador. \\
 Estado & Un objeto \clase{Run} por importación: puertos encontrados (en orden), relojes, sección actual, si se está dentro de una nota y los avisos. \\
 Decisiones & Los comentarios de cada línea (\texttt{\#IO\_L..}, \texttt{Sch=..}) no se usan, porque hay archivos oficiales en los que están mal. Las propiedades distintas de pin y estándar (\texttt{PULLUP}, \texttt{DRIVE}) generan una nota y no se importan en v0.1. \texttt{\#\#NOTE...} y sus líneas de continuación no abren sección; una línea en blanco cierra la nota. \\
+\end{ficha}
+
+\subsection{\clase{Py}, \clase{LitexImporter} y \clase{PartSplit}}
+\begin{ficha}
+Rol & Plataforma de LiteX-boards \flecha{} \clase{Board} (sección~\ref{sec:catalogo}). \\
+Interfaz & \metodo{importSource(texto, archivo, id, citeAs, url, variante)}; \metodo{summarize} (\lin{LitexImporter.java}{91}) da el part y las variantes sin construir la tarjeta (lo usa el catálogo). \\
+Estado & Un \clase{Run} por importación: el módulo leído, la plataforma, el evaluador, los conectores y los avisos. \\
+Límites & No ejecuta Python. Un part que sale de un \texttt{if} o de una función no se resuelve (15 de 258 archivos). Los conectores no se importan como recursos porque LiteX no da su estándar. \\
+\end{ficha}
+
+\subsection{\clase{Fetcher}, \clase{LitexCatalog}, \clase{BoardStore} y \clase{BoardService}}
+\begin{ficha}
+\clase{Fetcher} & Interfaz de una función, \metodo{get(URI, accept)}. \metodo{http()} es el cliente real; \metodo{offline()} siempre falla. Las pruebas usan \clase{BoardServiceTest.FakeNet}. \\
+\clase{LitexCatalog} & Registro inmutable (formato, repositorio, commit, fecha, entradas) que Jackson guarda como JSON. Consultas: \metodo{find}, \metodo{matching(modelo)} (\lin{LitexCatalog.java}{269}), \metodo{search}. \\
+\clase{BoardStore} & Directorio de instaladas e \archivo{installed.json}. Escribe siempre a un \texttt{.tmp} y lo mueve. Adopta tarjetas sin metadatos y olvida metadatos sin tarjeta. \metodo{remove} (\lin{BoardStore.java}{148}) y \metodo{touch} (\lin{BoardStore.java}{168}). \\
+\clase{BoardService} & Fachada para el CLI y la GUI: \metodo{repository}, \metodo{catalog}, \metodo{refreshCatalog}, \metodo{remoteCandidates}, \metodo{install}, \metodo{use}. \\
+\end{ficha}
+
+\subsection{\clase{UsbScanner}, \clase{OpenFpgaLoader}, \clase{BoardRecognizer}, \clase{KnownProbes} y \clase{DetectCommand}}
+\begin{ficha}
+Rol & Detección (sección~\ref{sec:catalogo}). Ninguna escribe en la consola salvo \clase{DetectCommand}. \\
+Pruebas & \clase{OpenFpgaLoader} y \clase{UsbScanner} aceptan rutas falsas (\texttt{-DopenFPGALoader.path}, \texttt{-Dufbr.usb.sysfs}, \texttt{-Dufbr.usb.devroot}); \clase{HwTest} y \clase{DetectCommandTest} usan un script que imprime las salidas reales de openFPGALoader~1.1.1. \\
+\end{ficha}
+
+\subsection{\clase{FpgaConnectionsDialog} e \clase{InstalledBoardsDialog} (paquete \archivo{ui})}
+\begin{ficha}
+Rol & Ventanas de la GUI (sección~\ref{sec:gui}). Fuera de \archivo{ufbr}, porque usan Swing. \\
+Hilos & Lectura de JTAG, descargas e instalación en \texttt{SwingWorker}; si llega una respuesta vieja (se reconoció otra cosa entretanto), se descarta. \\
 \end{ficha}
 
 \subsection{\clase{ConstEval} (paquete \archivo{vhdl})}
@@ -899,6 +1203,8 @@ UFBR_BOARDS=/otra/base ./ufbr boards
 GHDL=/opt/ghdl/bin/ghdl ./ufbr doctor
 ./ufbr ports top.vhd                # con GHDL; --no-ghdl para el analizador interno solo
 ./ufbr map top.vhd --board pynq-z2  # --allow-unverified para aceptar datos no confiables
+UFBR_DATA=/tmp/prueba ./ufbr boards search arty   # otro directorio de datos (sin tocar el real)
+./ufbr detect --busdev 3:5 --cable digilent --offline   # sin consultar internet
 \end{lstlisting}
 
 \subsection*{El flujo libre en esta máquina}
@@ -940,14 +1246,30 @@ comprueba que las dos coinciden.
 Dependencias (todas en Maven Central): \texttt{jackson-dataformat-yaml} 2.18.3,
 \texttt{json-schema-validator} 1.5.9 (la línea~1.x, que usa Jackson~2; la~3.x ya usa
 Jackson~3), \texttt{slf4j-nop} 2.0.17 (para que el validador no imprima avisos de
-registro) y \texttt{junit-jupiter} 5.14.3 para las pruebas. El jar con dependencias pesa
-3,7~MB (el original, 0,26~MB).
+registro) y \texttt{junit-jupiter} 5.14.3 para las pruebas. La descarga usa
+\texttt{java.net.http}, que viene con Java: el catálogo no añadió ninguna dependencia. El jar
+con dependencias pesa 3,9~MB (antes del catálogo, 3,8~MB).
+
+\begin{nota}[Las pruebas no tocan los datos del usuario]
+El \archivo{pom.xml} pone \texttt{ufbr.data} en \archivo{target/ufbr-test-data}
+(\lin{pom.xml}{70}), y ninguna prueba usa la red de verdad.
+\end{nota}
 
 %======================================================================
 \section{Recetas}
 \label{sec:recetas}
 
-\subsection{Agregar una tarjeta}
+\subsection{Usar una tarjeta de LiteX-boards}
+\begin{lstlisting}
+./ufbr boards search ulx3s            # la primera vez descarga el catálogo
+./ufbr boards install radiona-ulx3s-lfe5u-85f
+./ufbr boards show radiona-ulx3s-lfe5u-85f
+./ufbr map top.vhd --board radiona-ulx3s-lfe5u-85f
+\end{lstlisting}
+Para llevarla a la base incluida (que viaja en el jar), importa el \texttt{.py} con
+\texttt{ufbr import} y sigue la receta siguiente desde el paso~3.
+
+\subsection{Agregar una tarjeta que no está en el catálogo}
 \begin{enumerate}
   \item Descarga los documentos oficiales a \archivo{boards/sources/<id>/} sin
     modificarlos. Anota la URL, la fecha y el SHA-256 (\texttt{sha256sum}) en
@@ -991,8 +1313,24 @@ versión, o una lista vacía si no tiene. No hay que tocar nada más.
 
 \subsection{Agregar una clase de recurso}
 Añade el valor a \clase{Enums.ResourceKind}, al \texttt{enum} de \texttt{kind} en el
-esquema y, si el importador debe reconocerlo, a \metodo{XdcImporter.kindOf} y
-\metodo{defaultDirection}.
+esquema y, si los importadores deben reconocerlo, a \metodo{XdcImporter.kindOf},
+\metodo{defaultDirection} y \metodo{LitexImporter.kindOf}.
+
+\subsection{Que el catálogo lea otra plataforma de LiteX}
+\begin{enumerate}
+  \item Copia el \texttt{.py} a \archivo{src/test/resources/ufbr/litex/} (es BSD-2-Clause;
+    no lo modifiques) y anota el commit en el \archivo{README.md} de esa carpeta.
+  \item Prueba con \texttt{./ufbr import <archivo>.py --id x} y mira los errores y las
+    notas «sentencia no leída».
+  \item Amplía \clase{Eval} o \clase{Py} con la construcción que falte, nunca ejecutando
+    código. Añade la plataforma a \clase{LitexImporterTest} y al recuento de
+    \clase{BoardServiceTest}.
+\end{enumerate}
+
+\subsection{Probar sin red o sin tocar los datos reales}
+\texttt{UFBR\_DATA=<dir>} usa otro directorio de datos; \texttt{--offline} no se conecta.
+En las pruebas, \texttt{BoardService.at(dir, new BoardServiceTest.FakeNet())} sirve las
+plataformas de \archivo{src/test/resources/ufbr/litex} como si fueran GitHub.
 
 \subsection{Conectar un puerto que no sigue las convenciones}
 \begin{enumerate}
@@ -1037,9 +1375,9 @@ YAML de \archivo{boards/}.
 \section{Pruebas}
 \label{sec:pruebas}
 
-\texttt{mvn package} ejecuta 120 pruebas en unos 8~s. Ninguna necesita Vivado ni ninguna
-herramienta externa, salvo \clase{GhdlRunnerTest} y tres de \clase{HdlAnalyzerTest}, que se
-omiten si no hay GHDL.
+\texttt{mvn package} ejecuta 156 pruebas en unos 10~s. Ninguna necesita Vivado, internet
+ni una tarjeta conectada. \clase{GhdlRunnerTest} y tres de \clase{HdlAnalyzerTest} se omiten
+si no hay GHDL.
 
 \begin{center}
 \begin{tabularx}{\textwidth}{@{}lrX@{}}
@@ -1049,6 +1387,11 @@ Clase & N.º & Qué comprueba \\
 \clase{BoardLoaderTest} & 15 & Esquema y reglas sobre una tarjeta mínima: falta de fuente, \texttt{unknown} con valor, pin sin estándar, campos extra, índices, ids repetidos, estándares en conflicto, línea del error \\
 \clase{SourceCitationsTest} & 9 & Pin o estándar que no está en la línea citada, subcadenas, frecuencia contra el periodo, SHA-256, archivo no declarado, línea inexistente, cita no comprobable \\
 \clase{XdcImporterTest} & 12 & XDC oficial de PYNQ-Z2 (reloj, LEDs, RGB, choque \texttt{a}/\texttt{a[]}); Basys~3 (formato sin llaves, notas de varias líneas); fixture con \texttt{<???>} (cada marca da \texttt{unknown} y un aviso con su línea); CRLF; stubs \\
+\clase{LitexImporterTest} & 10 & PYNQ-Z2 y Basys~3 de LiteX pin a pin contra los XDC oficiales; variantes del Arty (diccionario) y de la ULX3S (\texttt{assert} y concatenación); iCE40 y Gowin; conectores, \texttt{Inverted}, \texttt{\_n} y estándares en conflicto; \clase{PartSplit}; el lector de Python \\
+\clase{BoardServiceTest} & 6 & Catálogo con una sola descarga y guardado; candidatas sin las instaladas; instalar, usar y limpiar con \texttt{keep}; huella que no coincide; sin conexión; ids de variantes \\
+\clase{BoardsCatalogCommandTest} & 2 & \texttt{boards search/install/list/unkeep/prune/remove}; \texttt{map} que descarga la tarjeta y borra la anterior \\
+\clase{HwTest}, \clase{DetectCommandTest} & 16 & Lectura de \texttt{/sys}, catálogos y cadena de openFPGALoader~1.1.1, reconocimiento, permisos; \texttt{detect} que descarga la única candidata de internet \\
+\clase{FpgaConnectionsDialogTest} & 2 & Textos de ayuda de la ventana \\
 \clase{PynqZ2BoardTest} & 6 & Tarjeta real: sin avisos, datos principales, polaridad no inventada, cruce con \texttt{part0\_pins.xml}, golden contra el importador, copia del jar \\
 \clase{UfbrCliTest} & 22 & Ayuda, versión, códigos de salida, \texttt{doctor} con un localizador falso, \texttt{boards}, \texttt{check} de un YAML manipulado, \texttt{import}, \texttt{ports} y \texttt{map} (tabla, error sin tabla parcial, \texttt{--allow-unverified}, errores de uso) \\
 \clase{MapperTest} & 20 & Convenciones y alias sobre la PYNQ-Z2, vectores ascendentes y parciales, anotaciones enteras y por bits, errores de anotación, salida sobre un botón, índices y anchos que no encajan, Pmod~A contra Raspberry Pi, HDMI Tx con y sin \texttt{--allow-unverified}, ambigüedades y dirección \texttt{inferred} con tarjetas sintéticas \\
@@ -1099,6 +1442,21 @@ hay que añadirlo como segundo fixture.
     nunca una señal activa a nivel bajo.
   \item \textbf{HDMI Tx}: ahora el mapeo lo bloquea; solo se puede usar con
     \texttt{--allow-unverified}.
+  \item \textbf{Mismo chip, varias tarjetas}: el xc7z020 da 12 candidatas. El reconocimiento
+    no desempata todavía con los datos USB, y aun así muchas tarjetas usan la misma interfaz
+    de Digilent (hito~R).
+  \item \textbf{LED RGB dentro de \texttt{user\_led}}: en la PYNQ-Z1, LiteX declara los seis
+    canales de los dos RGB como \texttt{user\_led} 4..9, así que la tarjeta parece tener 10
+    LED. Un \texttt{led(3 downto 0)} va bien; un \texttt{led(9 downto 0)} encendería los RGB.
+  \item \textbf{15 plataformas sin leer}: su part sale de un \texttt{if}, de una función o
+    de una expresión anidada.
+  \item \textbf{Confianza de LiteX}: los pines de LiteX-boards se marcan
+    \texttt{documented} porque se citan y se comprueban, pero los mantiene la comunidad, no
+    el fabricante. Decisión pendiente del usuario.
+  \item \textbf{Construir el catálogo tarda unos 10~s}: importa y valida con el esquema 310
+    tarjetas. Se hace una vez y, en la GUI, en segundo plano.
+  \item \textbf{Aviso de descarga en la GUI}: al recordar una tarjeta de internet se rehace
+    la lista y el texto «Descargando...» desaparece de la ventana.
 \end{itemize}
 
 \end{document}

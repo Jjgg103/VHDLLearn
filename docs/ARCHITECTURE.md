@@ -296,8 +296,12 @@ vuelve a descargar.
 **Limpieza.** Cada tarjeta instalada lleva `keep`. Las que instala el usuario
 (`boards install`, «Instalar y mantener») llevan `keep = true`; las que descarga
 UFBR al reconocer o mapear, `false`. `BoardService.use(id)` apunta el uso y
-borra las demás sin `keep` (`BoardStore.prune`). Lo llaman «Recordar esta
-tarjeta», `detect` (cuando descarga) y `map`.
+borra las demás sin `keep` (`BoardStore.prune`), **salvo las recordadas para un
+adaptador** (`KnownProbes.boards()`, leído en cada limpieza: si se olvida el
+adaptador, su tarjeta vuelve a poder borrarse). Lo llaman «Recordar esta tarjeta»,
+`detect` (cuando descarga), `map`, `build` y `program`. `boards prune` y «Borrar
+las no marcadas» usan `BoardService.prune()`, con la misma excepción;
+`boards remove` sí la borra, avisando.
 
 **Red.** `Fetcher` es la única puerta a internet: `GET` con un `User-Agent`
 genérico, un reintento ante cortes y mensajes en castellano. `Fetcher.offline()`

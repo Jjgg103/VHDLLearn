@@ -47,8 +47,16 @@ public final class KnownProbes {
         }
     }
 
-    /** El archivo estándar del usuario. */
+    /**
+     * El archivo estándar del usuario: {@code <dir>/probes.json}, con {@code <dir>} =
+     * {@code -Dufbr.config} (las pruebas lo apuntan a {@code target/}),
+     * {@code $XDG_CONFIG_HOME/ufbr} o {@code ~/.config/ufbr}.
+     */
     public static KnownProbes standard() {
+        String explicit = System.getProperty("ufbr.config");
+        if (explicit != null && !explicit.isBlank()) {
+            return new KnownProbes(Path.of(explicit).resolve("probes.json"));
+        }
         String xdg = System.getenv("XDG_CONFIG_HOME");
         Path base = xdg != null && !xdg.isBlank() ? Path.of(xdg) : Path.of(System.getProperty("user.home"), ".config");
         return new KnownProbes(base.resolve("ufbr").resolve("probes.json"));
@@ -56,6 +64,12 @@ public final class KnownProbes {
 
     public Path file() {
         return file;
+    }
+
+    /** Las tarjetas recordadas para algún adaptador, sin repetir. */
+    public java.util.Set<String> boards() {
+        return entries.values().stream().map(Known::board).filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
     public Optional<Known> lookup(UsbDevice d) {

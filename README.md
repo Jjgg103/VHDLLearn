@@ -27,9 +27,9 @@ puede instalar en la máquina de desarrollo); el objetivo es un flujo libre
 | 4 | Backends: restricciones, scripts y compilación (`ufbr build [--dry-run]`): openxc7 (libre) y vivado (sin probar) | ✔ |
 | 5 | Informes: tiempos de cada reloj, ocupación, errores de GHDL con la línea del VHDL original | ✔ |
 | 6 | `detect` (CLI y ventana «Conexiones FPGA»), `program` y `build --program` | ✔ (sin probar `program` en placa) |
-| 7 | Validación con placas reales | pendiente |
+| 7 | Validación con placas reales | PYNQ-Z1 ✔ (2026-11-12) |
 
-192 tests en verde. Probado con una PYNQ-Z1 real: `detect` la reconoce (2026-11-11) y
+195 tests en verde. Probado con una PYNQ-Z1 real: `detect` la reconoce (2026-11-11) y
 un bitstream del flujo libre funciona en ella (2026-11-12, cargado a mano con
 openFPGALoader); `ufbr build` genera ese mismo bitstream.
 
@@ -87,8 +87,9 @@ Tarjetas de internet (se guardan en `~/.local/share/ufbr/`, o en `$UFBR_DATA`):
 ```
 
 Regla: lo que instalas tú se mantiene; lo que UFBR descarga solo (al reconocer
-una tarjeta con `detect` o al nombrarla con `map --board`) se borra cuando usas
-otra. `--offline` evita conectarse.
+una tarjeta con `detect` o al nombrarla con `map`, `build` o `program`) se borra
+cuando usas otra, **salvo si está recordada para un adaptador** (la tarjeta que
+tienes conectada no se borra). `--offline` evita conectarse.
 
 Mapeo: por nombre (`clk`, `led`, `sw`, `btn`, `led0`, `led4_r`...) o con
 anotaciones en el VHDL:

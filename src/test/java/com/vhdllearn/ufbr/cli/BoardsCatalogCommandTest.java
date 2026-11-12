@@ -65,6 +65,22 @@ class BoardsCatalogCommandTest {
     }
 
     @Test
+    void lasRecordadasSeVenYNoSeBorranSolas(@TempDir Path tmp) {
+        BoardService svc = BoardService.at(tmp, new BoardServiceTest.FakeNet(), () -> java.util.Set.of("icebreaker"));
+        assertEquals(UfbrCli.EXIT_OK, run(svc, "boards", "install", "icebreaker"));
+        assertEquals(UfbrCli.EXIT_OK, run(svc, "boards", "unkeep", "icebreaker"));
+        assertEquals(UfbrCli.EXIT_OK, run(svc, "boards", "list"));
+        assertTrue(out().matches("(?s).*icebreaker .*descargada, recordada.*"), out());
+        assertEquals(UfbrCli.EXIT_OK, run(svc, "boards", "prune"));
+        assertTrue(out().contains("todas las instaladas se mantienen o están recordadas"), out());
+        assertTrue(svc.store().isInstalled("icebreaker"));
+        // Desinstalarla a propósito sí se puede, con aviso.
+        assertEquals(UfbrCli.EXIT_OK, run(svc, "boards", "remove", "icebreaker"));
+        assertTrue(out().contains("Estaba recordada para un adaptador"), out());
+        assertFalse(svc.store().isInstalled("icebreaker"));
+    }
+
+    @Test
     void mapDescargaLaTarjetaSiEstaEnElCatalogo(@TempDir Path tmp) throws Exception {
         BoardService svc = BoardService.at(tmp.resolve("data"), new BoardServiceTest.FakeNet());
         svc.catalogOrDownload();

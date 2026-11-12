@@ -158,7 +158,8 @@ final class InstalledBoardsDialog extends JDialog {
                 case 3 -> row.part();
                 case 4 -> row.bundled() ? "incluida en UFBR"
                         : row.installed().origin() + (row.installed().commit() != null
-                        ? " " + row.installed().commit().substring(0, Math.min(7, row.installed().commit().length())) : "");
+                        ? " " + row.installed().commit().substring(0, Math.min(7, row.installed().commit().length())) : "")
+                        + (svc.remembered().contains(row.id()) ? " · recordada para un adaptador" : "");
                 case 5 -> row.bundled() ? "" : Optional.ofNullable(row.installed().lastUsed()).orElse("—");
                 default -> "";
             };
@@ -200,8 +201,8 @@ final class InstalledBoardsDialog extends JDialog {
                     b == null ? "?" : b.fpga().part().value(), i));
         }
         installed.fireTableDataChanged();
-        long kept = svc.store().list().stream().filter(BoardStore.Installed::keep).count();
-        installedStatus.setText(svc.store().list().size() + " descargada(s), " + kept + " se mantiene(n) · "
+        long kept = svc.store().list().stream().filter(i -> svc.protectedFromCleanup(i.id())).count();
+        installedStatus.setText(svc.store().list().size() + " descargada(s), " + kept + " se conserva(n) · "
                 + (svc.store().diskBytes() + 1023) / 1024 + " KB");
         installedStatus.setToolTipText("Guardadas en " + svc.store().root());
         updateButtons();
@@ -228,19 +229,21 @@ final class InstalledBoardsDialog extends JDialog {
     }
 
     private void prune() {
-        long n = svc.store().list().stream().filter(i -> !i.keep()).count();
+        long n = svc.store().list().stream().filter(i -> !svc.protectedFromCleanup(i.id())).count();
         if (n == 0) {
-            JOptionPane.showMessageDialog(this, "Todas las tarjetas descargadas están marcadas para mantenerse.",
+            JOptionPane.showMessageDialog(this, "Todas las tarjetas descargadas se mantienen o están recordadas"
+                    + " para un adaptador.",
                     "Borrar las no marcadas", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
         if (JOptionPane.showConfirmDialog(this, "Se desinstalarán " + n + " tarjeta(s) descargada(s) sin «Mantener».\n"
+                + "Las recordadas para un adaptador se conservan.\n"
                 + "Si vuelves a conectar alguna, UFBR la descargará de nuevo.", "Borrar las no marcadas",
                 JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) {
             return;
         }
         try {
-            svc.store().prune(Set.of());
+            svc.prune();
         } catch (IOException ex) {
             error("Borrar", ex);
         }
@@ -372,7 +375,7 @@ final class InstalledBoardsDialog extends JDialog {
     private void updateButtons() {
         Optional<InstalledRow> r = selectedInstalled();
         removeBtn.setEnabled(r.isPresent() && !r.get().bundled());
-        pruneBtn.setEnabled(svc.store().list().stream().anyMatch(i -> !i.keep()));
+        pruneBtn.setEnabled(svc.store().list().stream().anyMatch(i -> !svc.protectedFromCleanup(i.id())));
         Optional<LitexCatalog.Entry> c = selectedCatalog();
         installBtn.setEnabled(c.isPresent() && c.get().installable() && !svc.store().isInstalled(c.get().id()));
     }

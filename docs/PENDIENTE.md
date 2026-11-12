@@ -18,7 +18,7 @@ grande que se llena sola», y para las que no estén, al menos reconocer el chip
 
 ## Estado al 2026-11-12
 
-Rama `ufbr-v0.1`, 192 tests en verde.
+Rama `ufbr-v0.1`, 195 tests en verde.
 
 - **Hito 4 cerrado (2026-11-12)**: `ufbr build [--dry-run]` con los backends
   `openxc7` (libre; genera para la PYNQ-Z1 el mismo bitstream que funcionó en la
@@ -31,8 +31,11 @@ Rama `ufbr-v0.1`, 192 tests en verde.
 - **Hito 6 cerrado (2026-11-12)**: `ufbr program` y `build --program`, con las
   comprobaciones de bitstream, adaptador, cable y cadena JTAG, y DONE. Probado solo
   con un openFPGALoader falso y, con la placa desconectada, los rechazos.
-- **Siguiente: hito 7, ensayo con la PYNQ-Z1** (desconectada desde el 2026-11-12):
-  `ufbr build prueba.vhd -b digilent-pynq-z1 --program`.
+- **Hito 7 con la PYNQ-Z1 (2026-11-12, tarde)**: `ufbr build carrusel.vhd -b
+  digilent-pynq-z1 --program` compila, comprueba y carga, y la placa hace lo que dice
+  el VHDL (luz que recorre LD0..LD3 y cambia de sentido con SW0). También `program`
+  con otros dos diseños, y tras apagar y encender (el adaptador pasó de 3:6 a 3:7 y se
+  encontró por su número de serie). Ver «Observación sin reproducir» en el hito 7.
 
 - Hitos 0 a 3 cerrados (modelo de tarjeta, citas con SHA-256, parser de VHDL,
   mapeo de puertos a pines). Detalles en `ufbr_guia_tecnica.pdf` y
@@ -79,8 +82,9 @@ Rama `ufbr-v0.1`, 192 tests en verde.
   - [ ] ¿La dirección deducida del nombre (`user_led`, `## LEDs` → salida) sigue
         siendo `documented`, o pasa a `inferred`?
   - [ ] ¿La polaridad y el pull desconocidos siguen sin bloquear?
-  - [ ] ¿Se conserva por defecto la tarjeta que se «recuerda» para un cable? Hoy
-        no: al usar otra se borra (y se vuelve a descargar si se reconecta).
+  - [x] ¿Se conserva la tarjeta que se «recuerda» para un cable? **Sí, desde el
+        2026-11-12**: la limpieza no borra las recordadas (se calcula desde
+        `probes.json` en cada limpieza); `boards remove` sí, con aviso.
   - [ ] ¿Tienes una placa iCE40 o ECP5 (iCEBreaker, ULX3S...)? Son las de flujo
         100 % libre y maduro; la serie 7 depende de openXC7.
   - [x] ~~¿Vas a instalar Vivado?~~ **No se puede** (2026-11-10): el backend Vivado
@@ -218,7 +222,20 @@ Pendiente:
 - [ ] Varios chips iguales en la cadena: hoy se rechaza.
 - IDCODE de una fuente citada (`openFPGALoader --list-fpga`), nunca de memoria.
 
-### 7. Validación con placas reales — **siguiente**
+### 7. Validación con placas reales — **PYNQ-Z1 hecha el 2026-11-12**
+
+**Observación sin reproducir.** La primera carga de `carrusel.vhd` (unos minutos
+después de conectar la placa; JP4 en QSPI, SD con PYNQ que no arranca en ese modo)
+dejó varios LED fijos y SW0 sin efecto, con DONE alto. El **mismo** `.bit`, cargado
+después, funcionó; también tras apagar y encender y cargarlo una sola vez. Descartado
+con pruebas: el VHDL (simulación GHDL), la netlist de yosys (simulación con
+`cells_sim.v`), la codificación del bitstream (`bitread` + `bit2fasm` contra el FASM
+de nextpnr: no falta nada), el valor inicial 1 de un biestable (diseño `inicio`: LD0
+a 1, LD1 a 0, correcto) y los biestables en SLICEL (los mismos que fallaron funcionan
+en la segunda carga). Si vuelve a pasar: anotar cuánto tiempo llevaba encendida,
+qué había cargado antes y qué LED exactamente.
+
+
 
 - Probar el ciclo completo (reconocer → descargar → mapear → sintetizar →
   programar) con cada placa disponible. La Basys 3 ya está en el catálogo

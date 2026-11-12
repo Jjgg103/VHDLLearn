@@ -1,16 +1,19 @@
 package com.vhdllearn.ufbr.store;
 
 import com.vhdllearn.ufbr.board.BoardRepository;
+import com.vhdllearn.ufbr.hw.KnownProbes;
 import com.vhdllearn.ufbr.hw.OpenFpgaLoader.ChainDevice;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Punto de entrada para obtener tarjetas: la base incluida en UFBR, las
@@ -27,24 +30,32 @@ public final class BoardService {
     private final BoardStore store;
     private final Path catalogFile;
     private final Fetcher net;
+    /** Tarjetas recordadas para un adaptador ({@link KnownProbes}): la limpieza no las borra. */
+    private final Supplier<Set<String>> remembered;
     private LitexCatalog catalog;
 
-    private BoardService(Path dataDir, Fetcher net) {
+    private BoardService(Path dataDir, Fetcher net, Supplier<Set<String>> remembered) {
         this.store = BoardStore.at(dataDir);
         this.catalogFile = dataDir.resolve("catalog").resolve("litex-boards.json");
         this.net = net;
+        this.remembered = remembered;
     }
 
+    /** Sin tarjetas recordadas (pruebas). */
     public static BoardService at(Path dataDir, Fetcher net) {
-        return new BoardService(dataDir, net);
+        return at(dataDir, net, Set::of);
+    }
+
+    public static BoardService at(Path dataDir, Fetcher net, Supplier<Set<String>> remembered) {
+        return new BoardService(dataDir, net, remembered);
     }
 
     public static BoardService standard() {
-        return at(dataDir(), Fetcher.http());
+        return at(dataDir(), Fetcher.http(), () -> KnownProbes.standard().boards());
     }
 
     public static BoardService standardOffline() {
-        return at(dataDir(), Fetcher.offline());
+        return at(dataDir(), Fetcher.offline(), () -> KnownProbes.standard().boards());
     }
 
     public static Path dataDir() {
@@ -138,14 +149,37 @@ public final class BoardService {
         return store.installLitex(c, e, data, keep);
     }
 
+    // ------------------------------------------------------------------ limpieza
+
+    /**
+     * Tarjetas recordadas para algún adaptador. Se protegen de la limpieza: si la
+     * tarjeta conectada se borrara al usar otra, habría que descargarla de nuevo cada
+     * vez que se vuelve a conectar, y entretanto no se podría programar sin red.
+     */
+    public Set<String> remembered() {
+        return remembered.get();
+    }
+
+    /** Si la limpieza respeta esta tarjeta: el usuario la mantiene o está recordada. */
+    public boolean protectedFromCleanup(String id) {
+        return store.get(id).map(BoardStore.Installed::keep).orElse(false) || remembered().contains(id);
+    }
+
     /**
      * Marca una tarjeta como la que se está usando y desinstala las demás que
-     * no se mantienen.
+     * no se mantienen ni están recordadas para un adaptador.
      *
      * @return las tarjetas desinstaladas
      */
     public List<String> use(String id) throws IOException {
         store.touch(id);
-        return store.prune(Set.of(id));
+        Set<String> except = new HashSet<>(remembered());
+        except.add(id);
+        return store.prune(except);
+    }
+
+    /** Desinstala ya las que no se mantienen ni están recordadas ({@code boards prune}). */
+    public List<String> prune() throws IOException {
+        return store.prune(remembered());
     }
 }

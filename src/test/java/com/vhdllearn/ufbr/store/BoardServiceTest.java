@@ -141,6 +141,42 @@ public class BoardServiceTest {
     }
 
     @Test
+    void laLimpiezaNoBorraLasTarjetasRecordadas(@TempDir Path tmp) throws IOException {
+        java.util.Set<String> remembered = new java.util.HashSet<>(Set.of("tul-pynq-z2"));
+        BoardService svc = BoardService.at(tmp, new FakeNet(), () -> Set.copyOf(remembered));
+        svc.install("tul-pynq-z2", false);            // recordada para un adaptador
+        svc.install("digilent-basys3", false);
+        svc.install("digilent-arty-a7-35", false);
+        assertTrue(svc.protectedFromCleanup("tul-pynq-z2"));
+        assertFalse(svc.protectedFromCleanup("digilent-basys3"));
+
+        // Usar otra tarjeta borra las no mantenidas, salvo la recordada.
+        assertEquals(List.of("digilent-basys3"), svc.use("digilent-arty-a7-35"));
+        assertTrue(svc.store().isInstalled("tul-pynq-z2"));
+        // boards prune / «Borrar las no marcadas», igual.
+        assertEquals(List.of("digilent-arty-a7-35"), svc.prune());
+        assertTrue(svc.store().isInstalled("tul-pynq-z2"));
+        // Si el adaptador se olvida, vuelve a poder limpiarse.
+        remembered.clear();
+        assertEquals(List.of("tul-pynq-z2"), svc.prune());
+    }
+
+    @Test
+    void tarjetasDeLosAdaptadoresRecordados(@TempDir Path tmp) throws IOException {
+        com.vhdllearn.ufbr.hw.KnownProbes kp = new com.vhdllearn.ufbr.hw.KnownProbes(tmp.resolve("probes.json"));
+        assertTrue(kp.boards().isEmpty());
+        com.vhdllearn.ufbr.hw.UsbDevice a = new com.vhdllearn.ufbr.hw.UsbDevice("3-1", 3, 6, "0403", "6010", null, null,
+                "S1", false);
+        com.vhdllearn.ufbr.hw.UsbDevice b = new com.vhdllearn.ufbr.hw.UsbDevice("3-2", 3, 7, "0403", "6010", null, null,
+                "S2", false);
+        kp.remember(a, new com.vhdllearn.ufbr.hw.KnownProbes.Known("digilent-pynq-z1", "digilent", "0x03727093",
+                "xc7z020", "2026-11-12"));
+        kp.remember(b, new com.vhdllearn.ufbr.hw.KnownProbes.Known("digilent-pynq-z1", "digilent", "0x03727093",
+                "xc7z020", "2026-11-12"));
+        assertEquals(Set.of("digilent-pynq-z1"), new com.vhdllearn.ufbr.hw.KnownProbes(tmp.resolve("probes.json")).boards());
+    }
+
+    @Test
     void noInstalaUnArchivoQueNoCoincideConElCatalogo(@TempDir Path tmp) throws IOException {
         FakeNet net = new FakeNet();
         BoardService svc = BoardService.at(tmp, net);

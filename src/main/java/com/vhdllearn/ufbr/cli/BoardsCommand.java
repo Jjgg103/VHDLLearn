@@ -157,8 +157,10 @@ final class BoardsCommand {
         int failed = 0;
         for (String id : ids) {
             try {
+                boolean rem = svc.remembered().contains(id);
                 if (svc.store().remove(id)) {
-                    out.println("✔ " + id + " desinstalada.");
+                    out.println("✔ " + id + " desinstalada." + (rem ? " Estaba recordada para un adaptador: se"
+                            + " volverá a descargar la próxima vez que se use." : ""));
                 } else {
                     err.println("ufbr: '" + id + "' no es una tarjeta descargada (las incluidas en UFBR no se desinstalan).");
                     failed++;
@@ -187,8 +189,9 @@ final class BoardsCommand {
 
     private int prune(BoardService svc) {
         try {
-            List<String> removed = svc.store().prune(Set.of());
-            out.println(removed.isEmpty() ? "No hay tarjetas que borrar: todas las instaladas se mantienen."
+            List<String> removed = svc.prune();
+            out.println(removed.isEmpty()
+                    ? "No hay tarjetas que borrar: todas las instaladas se mantienen o están recordadas."
                     : "Desinstaladas: " + String.join(", ", removed));
             return UfbrCli.EXIT_OK;
         } catch (IOException ex) {
@@ -249,7 +252,10 @@ final class BoardsCommand {
         if (!repo.isIn(id, svc.store().boardsDir())) {
             return repo.label().contains("jar") ? "incluida" : "";
         }
-        return svc.store().get(id).map(i -> i.keep() ? "descargada, se mantiene" : "descargada").orElse("descargada");
+        boolean rem = svc.remembered().contains(id);
+        String base = svc.store().get(id).map(i -> i.keep() ? "descargada, se mantiene" : "descargada")
+                .orElse("descargada");
+        return rem ? base + ", recordada" : base;
     }
 
     private int show(BoardRepository repo, String id) {

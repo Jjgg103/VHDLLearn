@@ -68,6 +68,7 @@
                     <!-- Las pruebas no tocan las tarjetas descargadas del usuario ni internet -->
                     <systemPropertyVariables>
                         <ufbr.data>${project.build.directory}/ufbr-test-data</ufbr.data>
+                        <ufbr.config>${project.build.directory}/ufbr-test-config</ufbr.config>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

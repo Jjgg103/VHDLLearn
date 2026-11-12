@@ -208,4 +208,26 @@ class HwTest {
         k.remember(d, new KnownProbes.Known("pynq-z2", "digilent", null, "xc7z020", "2026-11-10"));
         assertEquals("pynq-z2", new KnownProbes(f).lookup(d).orElseThrow().board());
     }
+
+    @Test
+    void cabeceraDeUnBitstreamDeXilinx(@org.junit.jupiter.api.io.TempDir Path tmp) throws java.io.IOException {
+        Path b = com.vhdllearn.ufbr.cli.ProgramCommandTestAccess.bit(tmp, "xc7z020clg400-1");
+        XilinxBitstream h = XilinxBitstream.read(b).orElseThrow();
+        assertEquals("xc7z020clg400-1", h.part());
+        assertEquals("top.frames;Generator=xc7frames2bit", h.design());
+        assertEquals("2026/11/12", h.date());
+        assertEquals("17:09:45", h.time());
+        assertTrue(XilinxBitstream.read(java.nio.file.Files.writeString(tmp.resolve("x.bin"), "hola")).isEmpty());
+        assertTrue(XilinxBitstream.read(tmp.resolve("no-existe.bit")).isEmpty());
+    }
+
+    @Test
+    void doneTrasCargar() {
+        assertEquals(Boolean.TRUE, OpenFpgaLoader.parseDone("Load SRAM: 100%\nShift IR 35\nir: 1 isc_done 1 isc_ena 0 init 1 done 1\n"));
+        assertEquals(Boolean.FALSE, OpenFpgaLoader.parseDone("ir: 1 isc_done 1 isc_ena 0 init 1 done 0"));
+        assertEquals(null, OpenFpgaLoader.parseDone("Done\nisc_done 1"));
+        assertEquals(List.of("ofl", "-c", "digilent", "--busdev-num", "3:7", "--index-chain", "1", "/x/top.bit"),
+                OpenFpgaLoader.programCommand("ofl", new UsbDevice("3-1", 3, 7, "0403", "6010", null, null, null, false),
+                        "digilent", 1, Path.of("/x/top.bit")));
+    }
 }

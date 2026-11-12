@@ -18,7 +18,7 @@ grande que se llena sola», y para las que no estén, al menos reconocer el chip
 
 ## Estado al 2026-11-12
 
-Rama `ufbr-v0.1`, 180 tests en verde.
+Rama `ufbr-v0.1`, 192 tests en verde.
 
 - **Hito 4 cerrado (2026-11-12)**: `ufbr build [--dry-run]` con los backends
   `openxc7` (libre; genera para la PYNQ-Z1 el mismo bitstream que funcionó en la
@@ -28,8 +28,11 @@ Rama `ufbr-v0.1`, 180 tests en verde.
   `--allow-timing-fail`), aviso para relojes sacados de la lógica, ocupación, y
   errores de GHDL con la línea del VHDL original.
 - **Fallo encontrado en openXC7** (ver hito 5): `fasm2frames` no era determinista.
-- **Placa desconectada** desde el 2026-11-12: al terminar el hito 6, ensayar el
-  ciclo completo con la PYNQ-Z1 (`ufbr build ... --program`).
+- **Hito 6 cerrado (2026-11-12)**: `ufbr program` y `build --program`, con las
+  comprobaciones de bitstream, adaptador, cable y cadena JTAG, y DONE. Probado solo
+  con un openFPGALoader falso y, con la placa desconectada, los rechazos.
+- **Siguiente: hito 7, ensayo con la PYNQ-Z1** (desconectada desde el 2026-11-12):
+  `ufbr build prueba.vhd -b digilent-pynq-z1 --program`.
 
 - Hitos 0 a 3 cerrados (modelo de tarjeta, citas con SHA-256, parser de VHDL,
   mapeo de puertos a pines). Detalles en `ufbr_guia_tecnica.pdf` y
@@ -201,14 +204,21 @@ Pendiente:
 - [ ] Ruta crítica: `critical_paths` de `report.json` sale vacío con
       nextpnr-xilinx; ver si hace falta otra opción.
 
-### 6. `program` — **siguiente**
+### 6. `program` — **cerrado el 2026-11-12**
 
-- `detect` hecho y probado con la PYNQ-Z1; falta `program`, con openFPGALoader por
-  defecto. En Zynq la FPGA es el índice 1 de la cadena (`--index-chain 1`; el 0 es
-  el ARM). `build --program`.
+Hecho: `Programmer`, `XilinxBitstream`, `OpenFpgaLoader.program`, `ufbr program`,
+`build --program`.
+
+Pendiente:
+- [ ] Botón «Cargar» en la ventana «Conexiones FPGA» (hoy solo por CLI).
+- [ ] `ufbr detect` por CLI no recuerda la tarjeta (la GUI sí): sin recordarla, un
+      FT2232 obliga a pasar `--cable` en cada `program`. Añadir `detect --remember <id>`.
+- [ ] Flash (`--write-flash`): no se ofrece. En Zynq la configuración persistente va
+      por la SD o la QSPI del procesador; en Artix/Spartan por SPI. Decidir si hace falta.
+- [ ] Varios chips iguales en la cadena: hoy se rechaza.
 - IDCODE de una fuente citada (`openFPGALoader --list-fpga`), nunca de memoria.
 
-### 7. Validación con placas reales
+### 7. Validación con placas reales — **siguiente**
 
 - Probar el ciclo completo (reconocer → descargar → mapear → sintetizar →
   programar) con cada placa disponible. La Basys 3 ya está en el catálogo

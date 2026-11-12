@@ -3,9 +3,6 @@ package com.vhdllearn.ufbr.cli;
 import com.vhdllearn.ufbr.backend.Backends;
 import com.vhdllearn.ufbr.board.BoardRepository;
 import com.vhdllearn.ufbr.hdl.HdlAnalyzer;
-import com.vhdllearn.ufbr.hw.KnownProbes;
-import com.vhdllearn.ufbr.hw.OpenFpgaLoader;
-import com.vhdllearn.ufbr.hw.UsbScanner;
 import com.vhdllearn.ufbr.store.BoardService;
 import com.vhdllearn.ufbr.tools.ExternalTool;
 import com.vhdllearn.ufbr.tools.ToolInventory;
@@ -14,7 +11,6 @@ import java.io.PrintStream;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 
@@ -34,9 +30,6 @@ public final class UfbrCli {
     public static final int EXIT_USAGE = 2;
     public static final int EXIT_NOT_IMPLEMENTED = 3;
 
-    /** Comandos previstos para v0.1 que todavía no existen, con el hito que los trae. */
-    private static final Map<String, String> PENDING = Map.of(
-            "program", "hito 6");
 
     private final PrintStream out;
     private final PrintStream err;
@@ -49,6 +42,8 @@ public final class UfbrCli {
     private final Function<Boolean, BoardService> services;
     /** Backends de compilación; los tests ponen unos con herramientas falsas. */
     private Backends backends = Backends.standard(ToolLocator.standard());
+    /** USB, openFPGALoader y adaptadores recordados; los tests ponen uno falso. */
+    private Hardware hardware = Hardware.standard();
 
     public UfbrCli(PrintStream out, PrintStream err, ToolInventory inventory) {
         this(out, err, inventory, dir -> dir.map(d -> BoardRepository.fromDirectory(Path.of(d)))
@@ -85,6 +80,12 @@ public final class UfbrCli {
         return this;
     }
 
+    /** Para pruebas: otro hardware. */
+    UfbrCli withHardware(Hardware h) {
+        this.hardware = h;
+        return this;
+    }
+
     public static void main(String[] args) {
         System.exit(new UfbrCli(System.out, System.err, new ToolInventory()).run(args));
     }
@@ -110,15 +111,13 @@ public final class UfbrCli {
             case "import" -> usage(() -> new ImportCommand(out, err).run(rest));
             case "ports" -> usage(() -> new PortsCommand(out, err, analyzers).run(rest));
             case "map" -> usage(() -> new MapCommand(out, err, boards, analyzers, services).run(rest));
-            case "build" -> usage(() -> new BuildCommand(out, err, boards, analyzers, services, backends).run(rest));
-            case "detect" -> usage(() -> new DetectCommand(out, err, boards, UsbScanner::scan,
-                    OpenFpgaLoader::locate, KnownProbes::standard, services).run(rest));
+            case "build" -> usage(() -> new BuildCommand(out, err, boards, analyzers, services, backends, hardware)
+                    .run(rest));
+            case "program" -> usage(() -> new ProgramCommand(out, err, boards, analyzers, services, hardware)
+                    .run(rest));
+            case "detect" -> usage(() -> new DetectCommand(out, err, boards, hardware.usb(), hardware.tool(),
+                    hardware.known(), services).run(rest));
             default -> {
-                if (PENDING.containsKey(cmd)) {
-                    err.println("ufbr: el comando '" + cmd + "' todavía no está implementado ("
-                            + PENDING.get(cmd) + " de v0.1).");
-                    yield EXIT_NOT_IMPLEMENTED;
-                }
                 err.println("ufbr: comando desconocido '" + cmd + "'. Usa 'ufbr help'.");
                 yield EXIT_USAGE;
             }
@@ -169,13 +168,18 @@ public final class UfbrCli {
                                          Asigna cada bit de la entidad superior a un pin de la tarjeta
                                          (por nombre o con anotaciones -- ufbr: port=... resource=...)
                   build <top.vhd> --board <id> [--backend <id>] [-o <dir>] [--dry-run] [--allow-unverified]
-                        [--allow-timing-fail]
+                        [--allow-timing-fail] [--program [--busdev <bus:dev>] [--cable <cable>]]
                                          Genera las restricciones y los scripts y compila hasta el
                                          bitstream (por defecto en <carpeta del VHDL>/build/<tarjeta>);
                                          después muestra tiempos y ocupación. Falla si un reloj no
                                          cumple tiempos, salvo con --allow-timing-fail. --dry-run solo
                                          muestra qué haría. Backends: openxc7 (libre, serie 7 de
-                                         Xilinx) y vivado
+                                         Xilinx) y vivado. --program carga el resultado en la tarjeta
+                  program <bitstream> --board <id> [--busdev <bus:dev>] [--cable <cable>] [--dry-run]
+                                         Carga el bitstream en la SRAM de la FPGA (volátil) con
+                                         openFPGALoader, tras comprobar que el bitstream y el chip de la
+                                         cadena JTAG son los de la tarjeta. Usa el adaptador recordado
+                                         para ella (detect / «Conexiones FPGA») o el único conectado
                   detect [--all] [--busdev <bus:dev> --cable <cable>] [--offline]
                                          Lista los USB y marca los adaptadores JTAG; con --busdev lee la
                                          cadena JTAG (openFPGALoader) y propone la tarjeta, buscándola
@@ -191,9 +195,6 @@ public final class UfbrCli {
                 borra las descargadas que dejan de usarse, salvo las que se mantienen (keep).
                 Se guardan en %s.
 
-                Previstos en v0.1 (aún no disponibles):
-                  program <bitstream> --board <id>
-                  build ... --program
                 """.formatted(VERSION, BoardService.dataDir()).stripTrailing());
     }
 

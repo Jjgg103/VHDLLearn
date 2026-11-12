@@ -81,6 +81,33 @@ final class DesignLoader {
             return Optional.empty();
         }
 
+        Optional<Board> found = board(boardId, o);
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        Board board = found.get();
+
+        String loc = file.toString();
+        HdlAnalyzer.Analysis hdl = analyzers.apply(o.noGhdl()).analyze(src, loc);
+        List<Problem> problems = new ArrayList<>(hdl.problems());
+        Annotation.Parsed ann = Annotation.parse(src, loc);
+        problems.addAll(ann.problems());
+
+        TopLevel top = hdl.top().orElse(null);
+        Mapping mapping = null;
+        if (top != null) {
+            mapping = Mapper.map(top, board, ann.annotations(), loc, new Mapper.Options(o.allowUnverified()));
+            problems.addAll(mapping.problems());
+        }
+        return Optional.of(new Loaded(file, src, board, top, mapping, problems));
+    }
+
+    /**
+     * Encuentra la tarjeta: en la base, o en el catálogo de internet ya descargado
+     * (la instala), y la marca como usada. Vacío si no existe o tiene errores,
+     * después de explicarlo en {@code err}.
+     */
+    Optional<Board> board(String boardId, Options o) {
         BoardRepository repo = boards.apply(o.boardsDir());
         Optional<BoardRepository.Entry> entry = repo.find(boardId);
         if (entry.isEmpty() && o.boardsDir().isEmpty()) {
@@ -107,21 +134,7 @@ final class DesignLoader {
             entry.get().result().errors().forEach(p -> err.println("  " + p));
             return Optional.empty();
         }
-        Board board = entry.get().result().board().get();
-
-        String loc = file.toString();
-        HdlAnalyzer.Analysis hdl = analyzers.apply(o.noGhdl()).analyze(src, loc);
-        List<Problem> problems = new ArrayList<>(hdl.problems());
-        Annotation.Parsed ann = Annotation.parse(src, loc);
-        problems.addAll(ann.problems());
-
-        TopLevel top = hdl.top().orElse(null);
-        Mapping mapping = null;
-        if (top != null) {
-            mapping = Mapper.map(top, board, ann.annotations(), loc, new Mapper.Options(o.allowUnverified()));
-            problems.addAll(mapping.problems());
-        }
-        return Optional.of(new Loaded(file, src, board, top, mapping, problems));
+        return Optional.of(entry.get().result().board().get());
     }
 
     /**

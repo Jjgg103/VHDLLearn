@@ -72,7 +72,25 @@ public final class OpenFpgaLoader {
     public record DetectResult(boolean ok, List<ChainDevice> chain, String command, String output) {
     }
 
+    /**
+     * Resultado de una carga.
+     *
+     * @param ok      si openFPGALoader terminó bien
+     * @param done    estado del pin DONE leído tras la carga ({@code ir: ... done 1}), o
+     *                {@code null} si openFPGALoader no lo dice para esta familia
+     * @param command la orden ejecutada, para mostrarla
+     * @param output  la salida completa
+     */
+    public record ProgramResult(boolean ok, Boolean done, String command, String output) {
+
+        /** Cargado: terminó bien y DONE no está bajo. */
+        public boolean loaded() {
+            return ok && !Boolean.FALSE.equals(done);
+        }
+    }
+
     private static final long LIST_TIMEOUT_S = 15;
+    private static final long PROGRAM_TIMEOUT_S = 300;
     private static final long DETECT_TIMEOUT_S = 30;
 
     private final Path executable;
@@ -122,6 +140,42 @@ public final class OpenFpgaLoader {
             out += "\n(openFPGALoader no respondió en " + DETECT_TIMEOUT_S + " s)";
         }
         return new DetectResult(r.ok(), parseDetect(out), shown, out);
+    }
+
+    /**
+     * Carga {@code bitstream} en la SRAM de la FPGA en la posición {@code index} de la
+     * cadena JTAG. Es volátil: se pierde al apagar la tarjeta, y no toca la flash.
+     */
+    public ProgramResult program(UsbDevice dev, String cable, int index, Path bitstream) {
+        List<String> cmd = programCommand(executable.toString(), dev, cable, index, bitstream);
+        ProcessRunner.Result r = ProcessRunner.run(cmd, null, PROGRAM_TIMEOUT_S);
+        String out = r.launchError() != null ? r.launchError() : r.output();
+        if (r.timedOut()) {
+            out += "\n(openFPGALoader no terminó en " + PROGRAM_TIMEOUT_S + " s)";
+        }
+        return new ProgramResult(r.ok(), parseDone(out),
+                String.join(" ", programCommand("openFPGALoader", dev, cable, index, bitstream)), out);
+    }
+
+    /** La orden de {@link #program}, con {@code exe} como programa (para mostrarla o ejecutarla). */
+    public static List<String> programCommand(String exe, UsbDevice dev, String cable, int index, Path bitstream) {
+        return List.of(exe, "-c", cable, "--busdev-num", dev.busDev(), "--index-chain", String.valueOf(index),
+                bitstream.toString());
+    }
+
+    private static final Pattern DONE = Pattern.compile("\\bdone\\s+([01])\\b");
+
+    /**
+     * Tras cargar una serie 7, openFPGALoader v1.1.1 lee el registro de estado e imprime
+     * {@code ir: 1 isc_done 1 isc_ena 0 init 1 done 1}. Se toma la última aparición.
+     */
+    static Boolean parseDone(String output) {
+        Matcher m = DONE.matcher(output);
+        Boolean done = null;
+        while (m.find()) {
+            done = m.group(1).equals("1");
+        }
+        return done;
     }
 
     private String run(String arg) {

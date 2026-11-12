@@ -8,7 +8,7 @@ Es un proyecto **independiente del fabricante**. Vivado, Quartus o Gowin son
 backends opcionales; el objetivo a largo plazo es un flujo completamente libre
 (GHDL → yosys → nextpnr → generador de bitstream → openFPGALoader).
 
-> Estado (2026-11-12): hitos 0 a 5 (modelo, citas, parser, mapeo, compilación, informes),
+> Estado (2026-11-12): hitos 0 a 6 (modelo, citas, parser, mapeo, compilación, informes, programación),
 > catálogo de LiteX-boards y `detect`. Las secciones marcadas *(pendiente)* se
 > completan en los hitos siguientes.
 
@@ -29,11 +29,10 @@ Todo vive en `com.vhdllearn.ufbr`, dentro del repositorio de VHDLLearn, pero
 | `ufbr.tools` | Catálogo neutral de herramientas externas, inventario (`ufbr doctor`) y `ToolLocator` (PATH + paquetes de apio) |
 | `ufbr.hdl` | `HdlAnalyzer` (VHDL → `TopLevel`: entidad superior, genéricos y puertos con dirección y ancho; valida con GHDL si está) |
 | `ufbr.mapping` | `Annotation` (comentarios `-- ufbr:`), `Mapper` (convenciones, reglas de dirección, confianza y pines compartidos) y `Mapping` (un `Assignment` por bit) |
-| `ufbr.cli` | `UfbrCli` y subcomandos (`boards`, `import`, `ports`, `map`, `build`, `detect`, `doctor`); `DesignLoader` es lo común a `map` y `build` |
+| `ufbr.cli` | `UfbrCli` y subcomandos (`boards`, `import`, `ports`, `map`, `build`, `program`, `detect`, `doctor`); `DesignLoader` es lo común a `map`, `build` y `program`; `Programmer`, la carga; `Hardware`, el acceso a USB/openFPGALoader/adaptadores (falso en los tests) |
 | `util` | `Executables` (buscar programas) y `ProcessRunner` (ejecutar con tiempo límite); los comparte `ghdl.GhdlRunner` |
 | `ufbr.hw` | `UsbScanner` (lee `/sys/bus/usb/devices`, sin permisos), `OpenFpgaLoader` (catálogos `--list-cables`/`--list-fpga` y `--detect`), `BoardRecognizer` (chip → tarjetas candidatas), `KnownProbes` (`~/.config/ufbr/probes.json`) |
 | `ufbr.backend` | `Backend` (interfaz), `BuildPlan` (archivos + pasos), `BuildRunner` (escribe y ejecuta), `XdcWriter`, `OpenXc7Backend` + `OpenXc7Package`, `VivadoBackend`, `Backends` (elección) |
-| *(pendiente)* programación | `ufbr program` con openFPGALoader (hito 6) |
 
 ## Modelo de datos
 
@@ -400,6 +399,27 @@ explica que es de la herramienta.
 Tcl de modo no proyecto: `read_vhdl -vhdl2008`, `read_xdc`, `synth_design`,
 `opt_design`, `place_design`, `route_design`, informes y `write_bitstream`. No
 se ha ejecutado nunca (no hay Vivado en la máquina de desarrollo); el plan lo dice.
+
+## Programación (`ufbr program`, `build --program`)
+
+`Programmer` carga con `openFPGALoader -c <cable> --busdev-num <b:d> --index-chain <i>
+<bit>`, siempre en SRAM (volátil; no toca la flash). Antes, en este orden:
+
+1. **Bitstream**: si es un `.bit` de Xilinx, `XilinxBitstream` lee su cabecera y el
+   part tiene que empezar por dispositivo + encapsulado de la tarjeta (otro
+   encapsulado cambia los pines). Vivado escribe a veces el part sin `xc`.
+2. **Adaptador**: `--busdev`; si no, el recordado para esa tarjeta en
+   `KnownProbes`; si no, el único adaptador JTAG conectado, **salvo que esté
+   recordado como otra tarjeta**: PYNQ-Z1 y PYNQ-Z2 llevan el mismo xc7z020 y la
+   cadena JTAG no las distingue, pero los pines no son los mismos.
+3. **Cable**: `--cable`, el recordado o el único que encaja con el VID:PID. Un
+   FT2232 encaja con muchos: entonces hay que elegirlo o reconocer la tarjeta antes.
+4. **Cadena JTAG** (`--detect`): tiene que contener el chip de la tarjeta; su
+   posición es el `--index-chain` (en Zynq, 1: el 0 es el ARM).
+
+Después se lee `done 1`/`done 0` de la salida de openFPGALoader (serie 7). DONE
+bajo es un fallo; sin dato, se dice que no se comprobó. `build --program` solo
+carga si la compilación terminó bien (tiempos incluidos, salvo `--allow-timing-fail`).
 
 ## Cómo agregar un backend
 

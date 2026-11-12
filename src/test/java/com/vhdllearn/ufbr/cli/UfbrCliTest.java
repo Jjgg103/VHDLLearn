@@ -66,12 +66,6 @@ class UfbrCliTest {
     }
 
     @Test
-    void comandoPendienteLoDiceClaramente() {
-        assertEquals(UfbrCli.EXIT_NOT_IMPLEMENTED, run("program", "top.bit", "--board", "pynq-z2"));
-        assertTrue(err().contains("todavía no está implementado"));
-    }
-
-    @Test
     void doctorListaHerramientasPorFuncion() {
         assertEquals(UfbrCli.EXIT_OK, run("doctor"));
         String s = out();

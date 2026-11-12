@@ -26,10 +26,10 @@ puede instalar en la máquina de desarrollo); el objetivo es un flujo libre
 | R | Reconocimiento en dos pasos: chip por JTAG + tarjeta por USB | **siguiente** |
 | 4 | Backends: restricciones, scripts y compilación (`ufbr build [--dry-run]`): openxc7 (libre) y vivado (sin probar) | ✔ |
 | 5 | Informes: tiempos de cada reloj, ocupación, errores de GHDL con la línea del VHDL original | ✔ |
-| 6 | `detect` ✔ (CLI y ventana «Conexiones FPGA»); `program` | a medias |
+| 6 | `detect` (CLI y ventana «Conexiones FPGA»), `program` y `build --program` | ✔ (sin probar `program` en placa) |
 | 7 | Validación con placas reales | pendiente |
 
-180 tests en verde. Probado con una PYNQ-Z1 real: `detect` la reconoce (2026-11-11) y
+192 tests en verde. Probado con una PYNQ-Z1 real: `detect` la reconoce (2026-11-11) y
 un bitstream del flujo libre funciona en ella (2026-11-12, cargado a mano con
 openFPGALoader); `ufbr build` genera ese mismo bitstream.
 
@@ -111,12 +111,16 @@ Compilar (por defecto en `<carpeta del VHDL>/build/<tarjeta>/`):
 Las herramientas se buscan en el `PATH` y, si no están, en los paquetes de apio
 (`~/.apio/packages/{oss-cad-suite,openxc7}/bin`): no hace falta `source`.
 
-Previsto:
+Cargar en la tarjeta (SRAM: se borra al apagarla):
 
 ```sh
-./ufbr program build/digilent-pynq-z1/top.bit --board digilent-pynq-z1
-./ufbr build top.vhd --board digilent-pynq-z1 --program
+./ufbr build top.vhd --board digilent-pynq-z1 --program        # compilar y cargar
+./ufbr program build/digilent-pynq-z1/top.bit -b digilent-pynq-z1 [--dry-run]
 ```
+
+Antes de cargar, UFBR comprueba que el part del bitstream sea el de la tarjeta, usa
+el adaptador recordado para ella (o el único conectado, o `--busdev`/`--cable`),
+y lee la cadena JTAG para encontrar el chip y su posición. Después comprueba DONE.
 
 ## GUI: ventana «Conexiones FPGA»
 

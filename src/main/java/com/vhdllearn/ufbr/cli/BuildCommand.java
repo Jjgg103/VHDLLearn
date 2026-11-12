@@ -33,25 +33,31 @@ import java.util.stream.Collectors;
 final class BuildCommand {
 
     static final String USAGE = "uso: ufbr build <top.vhd> --board <id> [--backend <id>] [-o <dir>] [--dry-run]"
-            + " [--allow-unverified] [--allow-timing-fail] [--no-ghdl]";
+            + " [--allow-unverified] [--allow-timing-fail] [--no-ghdl] [--program [--busdev <bus:dev>] [--cable <c>]]";
 
     private final PrintStream out;
     private final PrintStream err;
     private final DesignLoader loader;
     private final Backends backends;
+    private final Programmer programmer;
 
     BuildCommand(PrintStream out, PrintStream err, Function<Optional<String>, BoardRepository> boards,
                  Function<Boolean, HdlAnalyzer> analyzers, Function<Boolean, BoardService> services,
-                 Backends backends) {
+                 Backends backends, Hardware hw) {
         this.out = out;
         this.err = err;
         this.loader = new DesignLoader(out, err, boards, analyzers, services);
         this.backends = backends;
+        this.programmer = new Programmer(out, err, hw);
     }
 
     int run(List<String> argv) throws Args.UsageException {
-        Args a = Args.parse(argv, Set.of("board", "b", "boards-dir", "backend", "o", "out"),
-                Set.of("allow-unverified", "allow-timing-fail", "no-ghdl", "offline", "dry-run"));
+        Args a = Args.parse(argv, Set.of("board", "b", "boards-dir", "backend", "o", "out", "busdev", "cable", "c"),
+                Set.of("allow-unverified", "allow-timing-fail", "no-ghdl", "offline", "dry-run", "program"));
+        if (!a.flag("program") && (a.option("busdev").isPresent() || a.option("cable").isPresent()
+                || a.option("c").isPresent())) {
+            throw new Args.UsageException("--busdev y --cable van con --program");
+        }
         if (a.positional.size() != 1) {
             throw new Args.UsageException(USAGE);
         }
@@ -122,10 +128,23 @@ final class BuildCommand {
             return UfbrCli.EXIT_FAILURE;
         }
         if (dryRun) {
+            if (a.flag("program")) {
+                out.println();
+                out.println("Después se cargaría " + plan.bitstreamPath().getFileName() + " en la tarjeta"
+                        + " (ufbr program ... --dry-run comprueba la conexión sin cargar).");
+            }
             err.println("✔ Plan listo (--dry-run: no se ha escrito ni ejecutado nada)");
             return UfbrCli.EXIT_OK;
         }
-        return execute(backend, request, plan, a.flag("allow-timing-fail"));
+        int built = execute(backend, request, plan, a.flag("allow-timing-fail"));
+        if (built != UfbrCli.EXIT_OK || !a.flag("program")) {
+            if (built != UfbrCli.EXIT_OK && a.flag("program")) {
+                err.println("No se carga en la tarjeta: la compilación no terminó bien.");
+            }
+            return built;
+        }
+        out.println();
+        return programmer.program(board, plan.bitstreamPath(), Programmer.Options.of(a));
     }
 
     /** {@code <carpeta del VHDL>/build/<tarjeta>}. */

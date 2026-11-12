@@ -64,7 +64,7 @@
   \large Universal FPGA Board Recognition\\[4pt]
   \large Informe técnico: fundamentos, decisiones, fuentes de datos,
   verificación y rendimiento de los hitos 0 a 6, la detección y el catálogo de tarjetas}
-\author{Proyecto VHDLLearn --- rama \texttt{ufbr-v0.1}, hasta el commit \texttt{a4501f5}}
+\author{Proyecto VHDLLearn --- rama \texttt{ufbr-v0.1}, hasta el commit \texttt{e9d3560}}
 \date{9 a 12 de noviembre de 2026}
 
 \begin{document}
@@ -93,9 +93,10 @@ tarjeta real, una PYNQ-Z1. El 12 de noviembre un bitstream del flujo libre se ca
 funcionó, y los hitos~4 a~6 llevaron ese flujo a UFBR: \texttt{ufbr build} genera las
 restricciones y compila hasta el mismo bitstream, comprueba los tiempos de cada reloj y explica
 los errores con la línea del VHDL; \texttt{ufbr program} lo carga tras comprobar que bitstream,
-adaptador y chip son los de la tarjeta. Por el camino apareció un fallo no determinista en una
-herramienta de openXC7. Termina con la verificación (192 pruebas), el rendimiento medido, las
-limitaciones y los próximos pasos.
+adaptador y chip son los de la tarjeta. Con la PYNQ-Z1 conectada, \texttt{ufbr build
+--program} compiló y cargó un diseño que funcionó en la placa. Por el camino apareció un fallo
+no determinista en una herramienta de openXC7. Termina con la verificación (195 pruebas), el
+rendimiento medido, las limitaciones y los próximos pasos.
 \end{abstract}
 
 \tableofcontents
@@ -603,6 +604,18 @@ mapeo, de los pines de LiteX y del flujo libre a la vez.
     falso.
 \end{itemize}
 
+\subsection{Hito 7 con la PYNQ-Z1 y tarjeta recordada (12 de noviembre, tarde)}
+
+\begin{itemize}
+  \item \texttt{ufbr build carrusel.vhd -b digilent-pynq-z1 --program} (una luz que recorre
+    LD0..LD3 y cambia de sentido con SW0) compiló, comprobó bitstream, adaptador y cadena, y
+    cargó; la placa hizo lo que dice el VHDL. También \texttt{program} con otros dos diseños y
+    tras apagar y encender: el adaptador pasó de 3:6 a 3:7 y se encontró por su número de serie.
+  \item Una tarjeta recordada para un adaptador ya no se borra al limpiar
+    (\texttt{BoardService.use} y \texttt{prune}); \texttt{boards list} la marca «recordada» y
+    \texttt{boards remove} avisa.
+\end{itemize}
+
 \subsection{Historial de commits}
 
 \begin{center}
@@ -625,13 +638,15 @@ mapeo, de los pines de LiteX y del flujo libre a la vez.
 \commit{276f641} & UFBR hito~4: \texttt{ufbr build} con backends \texttt{openxc7} y \texttt{vivado} \\
 \commit{e46cfa1} & UFBR hito~5: tiempos, ocupación y errores de las herramientas \\
 \commit{a4501f5} & UFBR hito~6: \texttt{ufbr program} y \texttt{build --program} \\
+\commit{afe4ccc} & Guía técnica e informe técnico de UFBR: hitos 4 a 6 \\
+\commit{e9d3560} & UFBR: la limpieza no borra las tarjetas recordadas para un adaptador \\
 \bottomrule
 \end{tabularx}
 \end{center}
 
 Todos están en la rama \texttt{ufbr-v0.1}, creada desde \texttt{main} (\commit{30ae3a5}), y
-publicados en GitHub (\texttt{origin/ufbr-v0.1}); \commit{a4501f5}, el 12 de noviembre. Esta
-actualización de la documentación va en el commit siguiente.
+publicados en GitHub (\texttt{origin/ufbr-v0.1}) hasta \commit{afe4ccc}, el 12 de noviembre.
+\commit{e9d3560} y esta actualización de la documentación se publican después.
 
 %======================================================================
 \section{Fuentes de datos y hallazgos}
@@ -829,11 +844,23 @@ mano solo en 4 bytes: la hora que \texttt{xc7frames2bit} escribe en la cabecera.
 configuración es idéntica, así que lo probado en la tarjeta vale para lo que genera UFBR.
 \end{hallazgo}
 
-\begin{hallazgo}[La limpieza borra la tarjeta en uso]
+\begin{hallazgo}[La limpieza borraba la tarjeta en uso]
 Al probar que \texttt{program} rechaza un bitstream para otro chip, nombrar
-\texttt{digilent-basys3} la descargó y desinstaló \texttt{digilent-pynq-z1}, aunque está
-recordada para el adaptador de la PYNQ-Z1. Es la regla de limpieza funcionando como se
-diseñó, y el motivo para decidir si la tarjeta recordada se mantiene por defecto.
+\texttt{digilent-basys3} la descargó y desinstaló \texttt{digilent-pynq-z1}, aunque estaba
+recordada para el adaptador de la PYNQ-Z1. Era la regla de limpieza funcionando como se
+diseñó. Se cambió (\commit{e9d3560}): las tarjetas recordadas ya no se borran solas.
+\end{hallazgo}
+
+\begin{hallazgo}[Una carga que falló una vez]
+La primera carga de \texttt{carrusel} en la PYNQ-Z1 (JP4 en QSPI) dejó varios LED fijos y SW0
+sin efecto, con DONE alto. El \emph{mismo} \texttt{.bit} funcionó después, también tras
+apagar, encender y cargarlo una sola vez. Se descartó con pruebas: el VHDL (simulación
+GHDL), la netlist de yosys (simulación con los modelos de Xilinx), la codificación del
+bitstream (decodificado con \texttt{bitread} y \texttt{bit2fasm}: no le falta nada de lo que
+pidió nextpnr), el valor inicial~1 de un biestable (un diseño mínimo arranca bien) y los
+biestables en \texttt{SLICEL} (los mismos funcionaron en la segunda carga). No se
+reprodujo; si vuelve a pasar, conviene anotar cuánto llevaba encendida la tarjeta y qué se
+había cargado antes.
 \end{hallazgo}
 
 %======================================================================
@@ -841,7 +868,7 @@ diseñó, y el motivo para decidir si la tarjeta recordada se mantiene por defec
 
 \subsection{Pruebas automáticas}
 
-\texttt{mvn package} ejecuta 192 pruebas, todas sin Vivado, sin internet, sin el flujo libre
+\texttt{mvn package} ejecuta 195 pruebas, todas sin Vivado, sin internet, sin el flujo libre
 y sin tarjeta (las que usan GHDL se omiten si no está instalado; aquí se ejecutaron todas):
 
 \begin{center}
@@ -861,17 +888,17 @@ Clase & Pruebas & Tiempo (s) \\
 \clase{VhdlParserRangeTest} & 10 & 0,04 \\
 \clase{SourceCitationsTest} & 9 & 0,07 \\
 \clase{PynqZ2BoardTest} & 6 & 0,13 \\
-\clase{BoardServiceTest} & 6 & 0,78 \\
+\clase{BoardServiceTest} & 8 & 0,78 \\
 \clase{DetectCommandTest} & 5 & 0,15 \\
 \clase{ConstEvalTest} & 4 & 0,01 \\
 \clase{ProcessRunnerTest} & 4 & 1,04 \\
 \clase{ExecutablesTest} & 3 & 0,03 \\
 \clase{GhdlRunnerTest} & 3 & 0,11 \\
-\clase{BoardsCatalogCommandTest} & 2 & 0,32 \\
+\clase{BoardsCatalogCommandTest} & 3 & 0,32 \\
 \clase{FpgaConnectionsDialogTest} & 2 & 0,04 \\
 \clase{ArchitectureTest} & 1 & 0,03 \\
 \midrule
-Total & 192 & \\
+Total & 195 & \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -977,8 +1004,11 @@ de 1~s. Las pruebas más importantes para la seguridad son:
   \item \textbf{\texttt{program} sin tarjeta}: con la PYNQ-Z1 desconectada, dice que no hay
     ninguna tarjeta conectada; y rechaza el bitstream del xc7z020 para la Basys~3 (xc7a35t)
     antes de buscar el adaptador.
-  \item \textbf{\texttt{ufbr program} todavía no se ha probado con una tarjeta}: el usuario
-    no tenía acceso a la PYNQ-Z1 al terminar el hito~6. Es la primera prueba pendiente.
+  \item \textbf{De punta a punta en la PYNQ-Z1} (hito~7, 12 de noviembre por la tarde):
+    \texttt{ufbr build ... --program} con una luz que recorre los cuatro LED: la placa hace
+    lo que dice el VHDL, y SW0 cambia el sentido. Con la tarjeta conectada,
+    \texttt{program --dry-run} pasa las tres comprobaciones y elige la posición~1 de la
+    cadena. Ver el hallazgo de la primera carga (§\ref{sec:hallazgos-compilacion}).
 \end{itemize}
 
 %======================================================================
@@ -1118,8 +1148,7 @@ Los hitos~4 a~6 añaden 2\,258 líneas de código (2\,153 en clases nuevas: el p
 \label{sec:limites}
 
 \begin{itemize}
-  \item \texttt{ufbr program} no se ha probado con una tarjeta (sí el bitstream que genera
-    \texttt{build}, cargado a mano). Solo carga la SRAM. \texttt{detect} por CLI no recuerda
+  \item \texttt{ufbr program} solo se ha probado con la PYNQ-Z1, y solo carga la SRAM. \texttt{detect} por CLI no recuerda
     la tarjeta, así que sin la GUI un FT2232 obliga a pasar \texttt{--cable}.
   \item El backend libre solo existe para la serie~7 de Xilinx. iCE40, ECP5 y Gowin tienen
     las herramientas instaladas pero no backend (falta una tarjeta para probarlos). El de
@@ -1129,8 +1158,8 @@ Los hitos~4 a~6 añaden 2\,258 líneas de código (2\,153 en clases nuevas: el p
   \item \texttt{build} compila un solo archivo VHDL. La chipdb de un chip nuevo no se
     descarga sola. La ruta crítica no se muestra (nextpnr-xilinx deja vacío
     \texttt{critical\_paths}). Los errores de GHDL salen en inglés.
-  \item Nombrar otra tarjeta desinstala la descargada que estaba en uso, aunque esté
-    recordada para un adaptador.
+  \item Una primera carga falló una vez en la PYNQ-Z1 y no se reprodujo
+    (§\ref{sec:hallazgos-compilacion}).
   \item El chip identifica la tarjeta solo si es único: con el xc7z020 hay 12 candidatas y
     hay que elegir. Los datos USB aún no se usan para desempatar.
   \item 15 plataformas de LiteX no se leen, y los conectores (Pmod, Arduino) de LiteX no se
@@ -1159,11 +1188,11 @@ Los hitos~4 a~6 añaden 2\,258 líneas de código (2\,153 en clases nuevas: el p
 \section{Recomendaciones y próximos pasos}
 
 \begin{enumerate}
-  \item \textbf{Probar \texttt{ufbr build ... --program} con la PYNQ-Z1} (hito~7): es lo único
-    de los hitos~4 a~6 que falta ver en hardware.
-  \item \textbf{Decidir si la tarjeta recordada para un adaptador se mantiene por defecto}
-    (§\ref{sec:hallazgos-compilacion}); también si los pines de LiteX-boards son
-    \texttt{documented} (hoy sí) y la confianza de la dirección deducida del encabezado.
+  \item \textbf{Decidir si los pines de LiteX-boards son \texttt{documented}} (hoy sí) y la
+    confianza de la dirección deducida del encabezado. (La tarjeta recordada ya se decidió: se
+    conserva.)
+  \item \textbf{Probar en otra tarjeta}, idealmente de otra familia, para validar el
+    reconocimiento y la carga fuera de la PYNQ-Z1.
   \item \textbf{\texttt{ufbr detect --remember <id>}} y un botón «Cargar» en «Conexiones
     FPGA», para recordar y programar sin la consola o sin \texttt{--cable}.
   \item \textbf{Avisar a openXC7 del fallo de \texttt{fasm2frames}}, con el diseño que lo

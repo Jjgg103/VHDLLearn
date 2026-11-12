@@ -26,12 +26,11 @@ puede instalar en la máquina de desarrollo); el objetivo es un flujo libre
 | R | Reconocimiento en dos pasos: chip por JTAG + tarjeta por USB | **siguiente** |
 | 4 | Backends: restricciones, scripts y compilación (`ufbr build [--dry-run]`): openxc7 (libre) y vivado (sin probar) | ✔ |
 | 5 | Informes: tiempos de cada reloj, ocupación, errores de GHDL con la línea del VHDL original | ✔ |
-| 6 | `detect` (CLI y ventana «Conexiones FPGA»), `program` y `build --program` | ✔ (sin probar `program` en placa) |
+| 6 | `detect` (CLI y ventana «Conexiones FPGA»), `program` y `build --program` | ✔ |
 | 7 | Validación con placas reales | PYNQ-Z1 ✔ (2026-11-12) |
 
 195 tests en verde. Probado con una PYNQ-Z1 real: `detect` la reconoce (2026-11-11) y
-un bitstream del flujo libre funciona en ella (2026-11-12, cargado a mano con
-openFPGALoader); `ufbr build` genera ese mismo bitstream.
+`ufbr build ... --program` compila y carga diseños que funcionan en ella (2026-11-12).
 
 ## Compilar y ejecutar
 

@@ -92,7 +92,7 @@
   \normalsize Arquitectura, modelo de tarjeta, carga y validación, importadores,
   entidad superior, mapeo de pines, detección, catálogo de tarjetas de internet,
   compilación, informes, programación, línea de comandos, pruebas y recetas}
-\author{Estado del código en el commit \texttt{a4501f5} (rama \texttt{ufbr-v0.1}, hitos 0 a 6,
+\author{Estado del código en el commit \texttt{e9d3560} (rama \texttt{ufbr-v0.1}, hitos 0 a 6,
   detección y catálogo)}
 \date{}
 
@@ -102,7 +102,7 @@
 
 \begin{nota}[Cómo usar esta guía]
 La guía se lee con el código abierto al lado. Las referencias del tipo
-\lin{SourceCitations.java}{120} indican archivo y línea en el commit \texttt{a4501f5}. Si el
+\lin{SourceCitations.java}{120} indican archivo y línea en el commit \texttt{e9d3560}. Si el
 código cambia, búscalas por el nombre del método.
 \begin{itemize}
   \item Las secciones~\ref{sec:general} a~\ref{sec:repositorio} dan la visión de conjunto.
@@ -750,7 +750,7 @@ que se descarga una vez y tarjetas que se descargan una a una cuando hacen falta
   \item \metodo{BoardRecognizer.recognize} (\lin{BoardRecognizer.java}{58}) compara el
     modelo de cada FPGA de la cadena con el \texttt{fpga.device} de cada tarjeta, por
     prefijo: \texttt{xc7a35} coincide con \texttt{xc7a35t} y con \texttt{xc7a35ti}.
-  \item Al confirmar una tarjeta, \clase{KnownProbes} (\lin{KnownProbes.java}{51}) guarda
+  \item Al confirmar una tarjeta, \clase{KnownProbes} (\lin{KnownProbes.java}{55}) guarda
     la asociación adaptador \flecha{} tarjeta con la clave \texttt{VID:PID\#serie}
     (\lin{UsbDevice.java}{56}); sin número de serie, el puerto USB.
 \end{enumerate}
@@ -844,12 +844,12 @@ LiteX, y además ejecutar código descargado de internet. \clase{Py} solo los \e
   \item Ids: \texttt{tul\_pynq\_z2.py} \flecha{} \texttt{tul-pynq-z2}; una variante se
     añade sin repetir palabras (\metodo{variantId}, \lin{LitexCatalog.java}{236}):
     \texttt{digilent-arty-s7} + \texttt{s7-25} \flecha{} \texttt{digilent-arty-s7-25}.
-  \item \metodo{BoardService.install} (\lin{BoardService.java}{130}) descarga solo ese
+  \item \metodo{BoardService.install} (\lin{BoardService.java}{141}) descarga solo ese
     archivo, del mismo commit que el índice. \metodo{BoardStore.installLitex}
     (\lin{BoardStore.java}{117}) comprueba que su SHA-256 sea el del índice, lo importa, lo
     valida (esquema, reglas y citas) y escribe la fuente y el YAML; después lo vuelve a
     cargar desde el disco. Si algo falla, no queda nada escrito.
-  \item \metodo{remoteCandidates} (\lin{BoardService.java}{100}) busca en el índice los
+  \item \metodo{remoteCandidates} (\lin{BoardService.java}{111}) busca en el índice los
     chips de la cadena JTAG y quita las tarjetas ya disponibles. Si no hay ninguna y el
     índice tiene más de 7 días, lo descarga de nuevo y repite.
   \item \metodo{BoardRepository.standard} (\lin{BoardRepository.java}{72}) es la base
@@ -862,10 +862,15 @@ LiteX, y además ejecutar código descargado de internet. \clase{Py} solo los \e
 Cada tarjeta instalada lleva \texttt{keep}. Lo que instala el usuario
 (\texttt{boards install}, «Instalar y mantener») lleva \texttt{keep = true}; lo que descarga
 UFBR al reconocer o al mapear, \texttt{false}. \metodo{BoardService.use}
-(\lin{BoardService.java}{147}) apunta el uso y llama a \metodo{BoardStore.prune}
-(\lin{BoardStore.java}{181}), que borra las demás sin \texttt{keep}. Lo llaman «Recordar
-esta tarjeta», \texttt{detect} cuando descarga y \texttt{map}. Una tarjeta borrada se vuelve
-a descargar si se reconecta.
+(\lin{BoardService.java}{174}) apunta el uso y llama a \metodo{BoardStore.prune}
+(\lin{BoardStore.java}{181}), que borra las demás sin \texttt{keep}, \textbf{salvo las
+recordadas para un adaptador}: \metodo{remembered} (\lin{BoardService.java}{159}) las lee de
+\clase{KnownProbes} en cada limpieza, así que si se olvida el adaptador su tarjeta vuelve a
+poder borrarse. Lo llaman «Recordar esta tarjeta», \texttt{detect} cuando descarga,
+\texttt{map}, \texttt{build} y \texttt{program}. \texttt{boards prune} y «Borrar las no
+marcadas» usan \metodo{BoardService.prune} (\lin{BoardService.java}{182}), con la misma
+excepción; \texttt{boards remove} sí borra una recordada, avisando. Una tarjeta borrada se
+vuelve a descargar si se reconecta.
 \end{nota}
 
 \begin{cuidado}[Una sola puerta a internet]
@@ -888,11 +893,11 @@ no se conectan. No hace falta ninguna biblioteca nueva.
     \metodo{remember} (\lin{FpgaConnectionsDialog.java}{694}) la recuerda y limpia.
   \item El botón «Tarjetas instaladas...» (\lin{FpgaConnectionsDialog.java}{176}) abre
     \clase{InstalledBoardsDialog}, con dos pestañas. En «Instaladas», la casilla
-    «Mantener» llama a \metodo{setKeep} (\lin{InstalledBoardsDialog.java}{168}), y hay
-    «Desinstalar» y «Borrar las no marcadas» (\lin{InstalledBoardsDialog.java}{230}). En
-    «Añadir desde internet» se busca en el catálogo (\lin{InstalledBoardsDialog.java}{329})
-    y se instala con \texttt{keep = true} (\lin{InstalledBoardsDialog.java}{355}).
-  \item Toda la red va por \metodo{background} (\lin{InstalledBoardsDialog.java}{390}), un
+    «Mantener» llama a \metodo{setKeep} (\lin{InstalledBoardsDialog.java}{169}), y hay
+    «Desinstalar» y «Borrar las no marcadas» (\lin{InstalledBoardsDialog.java}{231}). En
+    «Añadir desde internet» se busca en el catálogo (\lin{InstalledBoardsDialog.java}{332})
+    y se instala con \texttt{keep = true} (\lin{InstalledBoardsDialog.java}{358}).
+  \item Toda la red va por \metodo{background} (\lin{InstalledBoardsDialog.java}{393}), un
     \texttt{SwingWorker}. Ninguna de las dos ventanas tiene lógica propia: todo está en
     \archivo{ufbr.store}.
 \end{itemize}
@@ -1156,7 +1161,7 @@ java -cp target/VHDLLearn-1.0-SNAPSHOT.jar com.vhdllearn.ufbr.cli.UfbrCli <args>
   \item La base de tarjetas se elige así: \texttt{--boards-dir}, luego
     \texttt{-Dufbr.boards} o la variable \texttt{UFBR\_BOARDS}, y si no, la copia incluida
     en el jar más las tarjetas instaladas (\lin{BoardRepository.java}{72}). El directorio de
-    datos lo da \metodo{BoardService.dataDir} (\lin{BoardService.java}{50}):
+    datos lo da \metodo{BoardService.dataDir} (\lin{BoardService.java}{61}):
     \texttt{-Dufbr.data}, \texttt{UFBR\_DATA}, \texttt{\$XDG\_DATA\_HOME/ufbr} o
     \archivo{\textasciitilde/.local/share/ufbr}.
 \end{enumerate}
@@ -1164,7 +1169,7 @@ java -cp target/VHDLLearn-1.0-SNAPSHOT.jar com.vhdllearn.ufbr.cli.UfbrCli <args>
 \subsection{\texttt{ufbr boards check}}
 
 \begin{enumerate}
-  \item \metodo{BoardsCommand.check} (\lin{BoardsCommand.java}{298}) obtiene las entradas.
+  \item \metodo{BoardsCommand.check} (\lin{BoardsCommand.java}{304}) obtiene las entradas.
     Sin argumentos usa todas las de la base; con argumentos, un id o la ruta de un
     \texttt{.yaml}.
   \item \metodo{BoardRepository.load} (\lin{BoardRepository.java}{157}) lee el archivo y
@@ -1352,7 +1357,7 @@ este, paso a paso, está en la sección~\ref{sec:compilacion}. Imprime la orden 
 está) y filtra por palabras en el id, el part, el nombre y el fabricante; todas tienen que
 aparecer. \metodo{install} (\lin{BoardsCommand.java}{141}) llama a
 \metodo{BoardService.install} con \texttt{keep = true} para cada id. \metodo{list}
-(\lin{BoardsCommand.java}{213}) añade la columna ORIGEN (incluida, descargada, descargada y
+(\lin{BoardsCommand.java}{216}) añade la columna ORIGEN (incluida, descargada, descargada y
 mantenida) y, al final, el espacio ocupado y la fecha del catálogo.
 
 %======================================================================
@@ -1749,7 +1754,7 @@ YAML de \archivo{boards/}.
 \section{Pruebas}
 \label{sec:pruebas}
 
-\texttt{mvn package} ejecuta 192 pruebas en unos 7~s. Ninguna necesita Vivado, internet,
+\texttt{mvn package} ejecuta 195 pruebas en unos 7~s. Ninguna necesita Vivado, internet,
 el flujo libre ni una tarjeta conectada. \clase{GhdlRunnerTest} y tres de \clase{HdlAnalyzerTest} se omiten
 si no hay GHDL.
 
@@ -1762,8 +1767,8 @@ Clase & N.º & Qué comprueba \\
 \clase{SourceCitationsTest} & 9 & Pin o estándar que no está en la línea citada, subcadenas, frecuencia contra el periodo, SHA-256, archivo no declarado, línea inexistente, cita no comprobable \\
 \clase{XdcImporterTest} & 12 & XDC oficial de PYNQ-Z2 (reloj, LEDs, RGB, choque \texttt{a}/\texttt{a[]}); Basys~3 (formato sin llaves, notas de varias líneas); fixture con \texttt{<???>} (cada marca da \texttt{unknown} y un aviso con su línea); CRLF; stubs \\
 \clase{LitexImporterTest} & 10 & PYNQ-Z2 y Basys~3 de LiteX pin a pin contra los XDC oficiales; variantes del Arty (diccionario) y de la ULX3S (\texttt{assert} y concatenación); iCE40 y Gowin; conectores, \texttt{Inverted}, \texttt{\_n} y estándares en conflicto; \clase{PartSplit}; el lector de Python \\
-\clase{BoardServiceTest} & 6 & Catálogo con una sola descarga y guardado; candidatas sin las instaladas; instalar, usar y limpiar con \texttt{keep}; huella que no coincide; sin conexión; ids de variantes \\
-\clase{BoardsCatalogCommandTest} & 2 & \texttt{boards search/install/list/unkeep/prune/remove}; \texttt{map} que descarga la tarjeta y borra la anterior \\
+\clase{BoardServiceTest} & 8 & Catálogo con una sola descarga y guardado; candidatas sin las instaladas; instalar, usar y limpiar con \texttt{keep}; la limpieza respeta las recordadas (y deja de hacerlo si se olvida el adaptador); \metodo{KnownProbes.boards}; huella que no coincide; sin conexión; ids de variantes \\
+\clase{BoardsCatalogCommandTest} & 3 & \texttt{boards search/install/list/unkeep/prune/remove}; «recordada» en la lista, \texttt{prune} que la respeta y \texttt{remove} que avisa; \texttt{map} que descarga la tarjeta y borra la anterior \\
 \clase{HwTest}, \clase{DetectCommandTest} & 18 & Lectura de \texttt{/sys}, catálogos y cadena de openFPGALoader~1.1.1, reconocimiento, permisos; \texttt{detect} que descarga la única candidata de internet; cabecera de un \texttt{.bit}, DONE y orden de carga \\
 \clase{BackendTest} & 18 & XDC con pines, reloj y citas; periodos; part de Xilinx con datos no confiables; plan completo de openxc7 (órdenes exactas, semilla de \texttt{fasm2frames}, nota de Zynq); qué falta (chipdb con su URL, herramientas, paquete); part no publicado o no admitido; solo serie~7; nombres sin espacios; Tcl de Vivado; elección de backend; \clase{BuildRunner} (directorio, entorno, paso que falla, bitstream viejo borrado, programa inexistente); errores de GHDL con la ruta original; \texttt{report.json}; fallo conocido de \texttt{fasm2frames} \\
 \clase{ProgramCommandTest} & 11 & Carga con el adaptador recordado y \texttt{--index-chain 1}; \texttt{--dry-run}; bitstream de otro chip o de otro encapsulado; cadena sin el chip; adaptador recordado como otra tarjeta; cable que hay que elegir; varios adaptadores o ninguno; DONE bajo; sin permiso; \texttt{build --program} que carga solo si compila \\
@@ -1832,9 +1837,9 @@ hay que añadirlo como segundo fixture.
     tarjetas. Se hace una vez y, en la GUI, en segundo plano.
   \item \textbf{Aviso de descarga en la GUI}: al recordar una tarjeta de internet se rehace
     la lista y el texto «Descargando...» desaparece de la ventana.
-  \item \textbf{\texttt{program} no se ha probado en una tarjeta}: solo con un openFPGALoader
-    falso y, con la PYNQ-Z1 desconectada, los rechazos (sin tarjeta, bitstream de otro chip).
-    El bitstream que genera \texttt{build} sí se cargó a mano y funcionó.
+  \item \textbf{Una carga que falló una vez}: la primera carga en la PYNQ-Z1 dejó LED fijos con
+    DONE alto, y el mismo \texttt{.bit} funcionó después, también tras apagar y encender. No
+    se reprodujo; lo descartado está en \archivo{docs/PENDIENTE.md} (hito~7).
   \item \textbf{\texttt{fasm2frames} de openXC7}: con la semilla fija es reproducible, pero un
     diseño concreto puede seguir dando \texttt{KeyError} (sección~\ref{sec:compilacion}), y no
     se sabe qué bit «glue» es el correcto cuando hay dos candidatos.
@@ -1845,9 +1850,6 @@ hay que añadirlo como segundo fixture.
   \item \textbf{Errores de GHDL en inglés}: salen tal cual, con la ruta y la línea traducidas.
   \item \textbf{Ruta crítica}: \texttt{critical\_paths} sale vacío en el \archivo{report.json}
     de nextpnr-xilinx, así que no se dice \emph{dónde} está la lógica lenta.
-  \item \textbf{Limpieza y tarjeta recordada}: nombrar otra tarjeta en \texttt{map},
-    \texttt{build} o \texttt{program} desinstala la descargada que estaba en uso, aunque esté
-    recordada para un adaptador; se vuelve a descargar al usarla.
   \item \textbf{\texttt{detect} por CLI no recuerda}: solo la GUI guarda en
     \archivo{probes.json}. Sin recordar, un FT2232 obliga a pasar \texttt{--cable}.
   \item \textbf{Solo SRAM}: no se ofrece escribir la flash.

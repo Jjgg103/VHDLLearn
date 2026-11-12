@@ -215,8 +215,8 @@ Hecho: `Programmer`, `XilinxBitstream`, `OpenFpgaLoader.program`, `ufbr program`
 
 Pendiente:
 - [ ] Botón «Cargar» en la ventana «Conexiones FPGA» (hoy solo por CLI).
-- [ ] `ufbr detect` por CLI no recuerda la tarjeta (la GUI sí): sin recordarla, un
-      FT2232 obliga a pasar `--cable` en cada `program`. Añadir `detect --remember <id>`.
+- [x] `ufbr detect --busdev <b:d> --cable <c> --remember <id>` y `--forget`
+      (2026-11-12), probado con la PYNQ-Z1.
 - [ ] Flash (`--write-flash`): no se ofrece. En Zynq la configuración persistente va
       por la SD o la QSPI del procesador; en Artix/Spartan por SPI. Decidir si hace falta.
 - [ ] Varios chips iguales en la cadena: hoy se rechaza.

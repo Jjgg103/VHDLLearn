@@ -92,7 +92,7 @@
   \normalsize Arquitectura, modelo de tarjeta, carga y validación, importadores,
   entidad superior, mapeo de pines, detección, catálogo de tarjetas de internet,
   compilación, informes, programación, línea de comandos, pruebas y recetas}
-\author{Estado del código en el commit \texttt{e9d3560} (rama \texttt{ufbr-v0.1}, hitos 0 a 6,
+\author{Estado del código en el commit \texttt{95f879b} (rama \texttt{ufbr-v0.1}, hitos 0 a 6,
   detección y catálogo)}
 \date{}
 
@@ -102,7 +102,7 @@
 
 \begin{nota}[Cómo usar esta guía]
 La guía se lee con el código abierto al lado. Las referencias del tipo
-\lin{SourceCitations.java}{120} indican archivo y línea en el commit \texttt{e9d3560}. Si el
+\lin{SourceCitations.java}{120} indican archivo y línea en el commit \texttt{95f879b}. Si el
 código cambia, búscalas por el nombre del método.
 \begin{itemize}
   \item Las secciones~\ref{sec:general} a~\ref{sec:repositorio} dan la visión de conjunto.
@@ -175,7 +175,7 @@ Comando & Qué hace \\
 \texttt{ufbr ports <top.vhd>} & Muestra la entidad superior: genéricos y puertos con su dirección y su ancho; valida con GHDL si está \\
 \texttt{ufbr map <top.vhd> --board <id>} & Asigna cada bit de la entidad superior a un pin de la tarjeta y muestra la tabla; si la tarjeta está en el catálogo y no instalada, la descarga \\
 \texttt{ufbr detect} & Lista los USB y marca los adaptadores JTAG \\
-\texttt{ufbr detect --busdev <b:d> --cable <c>} & Lee la cadena JTAG con openFPGALoader y propone tarjetas (instaladas y de internet) \\
+\texttt{ufbr detect --busdev <b:d> --cable <c>} & Lee la cadena JTAG con openFPGALoader y propone tarjetas (instaladas y de internet); con \texttt{--remember <id>} recuerda el adaptador como esa tarjeta, y \texttt{--forget} lo olvida \\
 \texttt{ufbr build <top.vhd> --board <id>} & Genera las restricciones y los scripts del backend, compila hasta el bitstream y muestra tiempos y ocupación; \texttt{--dry-run} solo enseña el plan \\
 \texttt{ufbr build ... --program} & Además, si la compilación terminó bien, carga el bitstream en la tarjeta \\
 \texttt{ufbr program <bit> --board <id>} & Carga un bitstream en la SRAM de la FPGA tras comprobar bitstream, adaptador y cadena JTAG \\
@@ -1105,7 +1105,7 @@ tarjeta equivocada es el error que hay que evitar:
     \texttt{--busdev}; si no, el que \clase{KnownProbes} recuerda para esa tarjeta; si no, el
     único adaptador JTAG conectado, \textbf{salvo que esté recordado como otra tarjeta}
     (\lin{Programmer.java}{194}).
-  \item \textbf{El cable} (\metodo{chooseCable}, \lin{Programmer.java}{220}):
+  \item \textbf{El cable} (\metodo{chooseCable}, \lin{Programmer.java}{221}):
     \texttt{--cable}, el recordado o el único que encaja con el VID:PID. Un FT2232
     (0403:6010) encaja con muchos cables de openFPGALoader; entonces hay que elegirlo o haber
     reconocido la tarjeta antes.
@@ -1258,7 +1258,7 @@ java -cp target/VHDLLearn-1.0-SNAPSHOT.jar com.vhdllearn.ufbr.cli.UfbrCli <args>
 \clase{ExternalTool.CATALOG} (\lin{ExternalTool.java}{33}), busca cada ejecutable con
 \clase{ToolLocator} y, si lo encuentra, ejecuta sus argumentos de versión con 30~s de
 límite y se queda con la primera línea. \metodo{UfbrCli.doctor}
-(\lin{UfbrCli.java}{201}) imprime la lista agrupada por función. Las suites de los
+(\lin{UfbrCli.java}{204}) imprime la lista agrupada por función. Las suites de los
 fabricantes aparecen como «Suite del fabricante (opcional)».
 
 \subsection{\texttt{ufbr ports}}
@@ -1303,16 +1303,21 @@ fabricantes aparecen como «Suite del fabricante (opcional)».
 \subsection{\texttt{ufbr detect --busdev <b:d> --cable <c>}}
 
 \begin{enumerate}
-  \item \metodo{DetectCommand.run} (\lin{DetectCommand.java}{57}) busca el USB, comprueba
+  \item \metodo{DetectCommand.run} (\lin{DetectCommand.java}{60}) busca el USB, comprueba
     que el cable exista en openFPGALoader y que el nodo de dispositivo sea escribible (si no,
     explica la regla udev y no ejecuta nada).
   \item Lee la cadena JTAG y llama a \clase{BoardRecognizer} con la base estándar.
   \item Sin \texttt{--offline} ni \texttt{--boards-dir}, pide a \clase{BoardService} las
-    candidatas de internet (\lin{DetectCommand.java}{114}); si el catálogo no está, lo
+    candidatas de internet (\lin{DetectCommand.java}{128}); si el catálogo no está, lo
     descarga y lo avisa.
   \item Si no hay ninguna instalada y en internet hay exactamente una, la descarga, la usa
-    y repite el reconocimiento (\lin{DetectCommand.java}{120}). Si hay varias, las lista y
+    y repite el reconocimiento (\lin{DetectCommand.java}{134}). Si hay varias, las lista y
     no elige: «Instala la tuya con: \texttt{ufbr boards install <id>}».
+  \item Con \texttt{--remember <id>} (\metodo{remember}, \lin{DetectCommand.java}{182}),
+    después de listar las candidatas recuerda el adaptador como esa tarjeta, \textbf{solo si
+    es una de ellas}: instalada o del catálogo (la descarga) y con un chip de la cadena. Guarda
+    el cable, el IDCODE y el modelo, y avisa si el adaptador no tiene número de serie.
+    \texttt{--forget} (\lin{DetectCommand.java}{241}) lo olvida; no necesita openFPGALoader.
 \end{enumerate}
 
 \subsection{\texttt{ufbr build <top.vhd> --board <id>}}
@@ -1754,7 +1759,7 @@ YAML de \archivo{boards/}.
 \section{Pruebas}
 \label{sec:pruebas}
 
-\texttt{mvn package} ejecuta 195 pruebas en unos 7~s. Ninguna necesita Vivado, internet,
+\texttt{mvn package} ejecuta 197 pruebas en unos 7~s. Ninguna necesita Vivado, internet,
 el flujo libre ni una tarjeta conectada. \clase{GhdlRunnerTest} y tres de \clase{HdlAnalyzerTest} se omiten
 si no hay GHDL.
 
@@ -1769,7 +1774,7 @@ Clase & N.º & Qué comprueba \\
 \clase{LitexImporterTest} & 10 & PYNQ-Z2 y Basys~3 de LiteX pin a pin contra los XDC oficiales; variantes del Arty (diccionario) y de la ULX3S (\texttt{assert} y concatenación); iCE40 y Gowin; conectores, \texttt{Inverted}, \texttt{\_n} y estándares en conflicto; \clase{PartSplit}; el lector de Python \\
 \clase{BoardServiceTest} & 8 & Catálogo con una sola descarga y guardado; candidatas sin las instaladas; instalar, usar y limpiar con \texttt{keep}; la limpieza respeta las recordadas (y deja de hacerlo si se olvida el adaptador); \metodo{KnownProbes.boards}; huella que no coincide; sin conexión; ids de variantes \\
 \clase{BoardsCatalogCommandTest} & 3 & \texttt{boards search/install/list/unkeep/prune/remove}; «recordada» en la lista, \texttt{prune} que la respeta y \texttt{remove} que avisa; \texttt{map} que descarga la tarjeta y borra la anterior \\
-\clase{HwTest}, \clase{DetectCommandTest} & 18 & Lectura de \texttt{/sys}, catálogos y cadena de openFPGALoader~1.1.1, reconocimiento, permisos; \texttt{detect} que descarga la única candidata de internet; cabecera de un \texttt{.bit}, DONE y orden de carga \\
+\clase{HwTest}, \clase{DetectCommandTest} & 20 & Lectura de \texttt{/sys}, catálogos y cadena de openFPGALoader~1.1.1, reconocimiento, permisos; \texttt{detect} que descarga la única candidata de internet; \texttt{--remember} que rechaza una tarjeta sin el chip y recuerda la buena, y \texttt{--forget}; cabecera de un \texttt{.bit}, DONE y orden de carga \\
 \clase{BackendTest} & 18 & XDC con pines, reloj y citas; periodos; part de Xilinx con datos no confiables; plan completo de openxc7 (órdenes exactas, semilla de \texttt{fasm2frames}, nota de Zynq); qué falta (chipdb con su URL, herramientas, paquete); part no publicado o no admitido; solo serie~7; nombres sin espacios; Tcl de Vivado; elección de backend; \clase{BuildRunner} (directorio, entorno, paso que falla, bitstream viejo borrado, programa inexistente); errores de GHDL con la ruta original; \texttt{report.json}; fallo conocido de \texttt{fasm2frames} \\
 \clase{ProgramCommandTest} & 11 & Carga con el adaptador recordado y \texttt{--index-chain 1}; \texttt{--dry-run}; bitstream de otro chip o de otro encapsulado; cadena sin el chip; adaptador recordado como otra tarjeta; cable que hay que elegir; varios adaptadores o ninguno; DONE bajo; sin permiso; \texttt{build --program} que carga solo si compila \\
 \clase{FpgaConnectionsDialogTest} & 2 & Textos de ayuda de la ventana \\
@@ -1850,8 +1855,6 @@ hay que añadirlo como segundo fixture.
   \item \textbf{Errores de GHDL en inglés}: salen tal cual, con la ruta y la línea traducidas.
   \item \textbf{Ruta crítica}: \texttt{critical\_paths} sale vacío en el \archivo{report.json}
     de nextpnr-xilinx, así que no se dice \emph{dónde} está la lógica lenta.
-  \item \textbf{\texttt{detect} por CLI no recuerda}: solo la GUI guarda en
-    \archivo{probes.json}. Sin recordar, un FT2232 obliga a pasar \texttt{--cable}.
   \item \textbf{Solo SRAM}: no se ofrece escribir la flash.
 \end{itemize}
 

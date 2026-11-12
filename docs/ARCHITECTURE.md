@@ -31,7 +31,7 @@ Todo vive en `com.vhdllearn.ufbr`, dentro del repositorio de VHDLLearn, pero
 | `ufbr.mapping` | `Annotation` (comentarios `-- ufbr:`), `Mapper` (convenciones, reglas de dirección, confianza y pines compartidos) y `Mapping` (un `Assignment` por bit) |
 | `ufbr.cli` | `UfbrCli` y subcomandos (`boards`, `import`, `ports`, `map`, `build`, `program`, `detect`, `doctor`); `DesignLoader` es lo común a `map`, `build` y `program`; `Programmer`, la carga; `Hardware`, el acceso a USB/openFPGALoader/adaptadores (falso en los tests) |
 | `util` | `Executables` (buscar programas) y `ProcessRunner` (ejecutar con tiempo límite); los comparte `ghdl.GhdlRunner` |
-| `ufbr.hw` | `UsbScanner` (lee `/sys/bus/usb/devices`, sin permisos), `OpenFpgaLoader` (catálogos `--list-cables`/`--list-fpga` y `--detect`), `BoardRecognizer` (chip → tarjetas candidatas), `KnownProbes` (`~/.config/ufbr/probes.json`) |
+| `ufbr.hw` | `UsbScanner` (lee `/sys/bus/usb/devices`, sin permisos), `OpenFpgaLoader` (catálogos `--list-cables`/`--list-fpga` y `--detect`), `BoardRecognizer` (chip → tarjetas candidatas), `KnownProbes` (`~/.config/ufbr/probes.json`; lo escriben «Recordar esta tarjeta» y `detect --remember <id>`, que solo acepta una tarjeta candidata para el chip leído; `detect --forget` lo borra) |
 | `ufbr.backend` | `Backend` (interfaz), `BuildPlan` (archivos + pasos), `BuildRunner` (escribe y ejecuta), `XdcWriter`, `OpenXc7Backend` + `OpenXc7Package`, `VivadoBackend`, `Backends` (elección) |
 
 ## Modelo de datos

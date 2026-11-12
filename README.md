@@ -70,6 +70,8 @@ La receta para compilar a mano un bitstream de la PYNQ-Z2 está en
 ./ufbr map top.vhd --board pynq-z2 [--allow-unverified]   # a qué pin va cada bit
 ./ufbr detect [--all]                          # USB conectados; marca los adaptadores JTAG
 ./ufbr detect --busdev 3:7 --cable digilent    # lee la cadena JTAG y propone la tarjeta
+./ufbr detect --busdev 3:7 --cable digilent --remember digilent-pynq-z1   # y la recuerda
+./ufbr detect --busdev 3:7 --forget            # olvida el adaptador
                                                # (si no está instalada, la busca en internet)
 ```
 

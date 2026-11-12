@@ -101,6 +101,59 @@ class DetectCommandTest {
     }
 
     @Test
+    void recuerdaYOlvidaElAdaptador(@TempDir Path tmp) throws Exception {
+        Path dev = Files.createDirectories(tmp.resolve("dev/003"));
+        Files.createFile(dev.resolve("007"));
+        String old = System.getProperty("ufbr.usb.devroot");
+        System.setProperty("ufbr.usb.devroot", tmp.resolve("dev").toString());
+        try {
+            UsbDevice ftdi = new UsbDevice("3-1", 3, 7, "0403", "6010", "Digilent", "Adept", "S1", false);
+            assertEquals(UfbrCli.EXIT_OK, run(tmp, List.of(ftdi), true, "--busdev", "3:7", "--cable", "digilent"));
+            assertTrue(out().contains("Para recordarla: ufbr detect --busdev 3:7 --cable digilent --remember <id>"),
+                    out());
+
+            // Una tarjeta que no lleva el chip de la cadena no se recuerda.
+            assertEquals(UfbrCli.EXIT_FAILURE, run(tmp, List.of(ftdi), true, "--busdev", "3:7", "--cable", "digilent",
+                    "--remember", "basys3"));
+            assertTrue(err().contains("'basys3' no es una de las tarjetas candidatas para el chip [xc7z020]"), err());
+            KnownProbes kp = new KnownProbes(tmp.resolve("probes.json"));
+            assertTrue(kp.lookup(ftdi).isEmpty());
+
+            assertEquals(UfbrCli.EXIT_OK, run(tmp, List.of(ftdi), true, "--busdev", "3:7", "--cable", "digilent",
+                    "--remember", "pynq-z2"), err());
+            assertTrue(out().contains("✔ Recordado: Adept (Digilent) (3:7) es una PYNQ-Z2 (pynq-z2), cable digilent."),
+                    out());
+            KnownProbes.Known k = new KnownProbes(tmp.resolve("probes.json")).lookup(ftdi).orElseThrow();
+            assertEquals(new KnownProbes.Known("pynq-z2", "digilent", "0x03727093", "xc7z020", k.date()), k);
+            assertEquals(UfbrCli.EXIT_OK, run(tmp, List.of(ftdi), true));
+            assertTrue(out().contains("✔ reconocida: pynq-z2 (xc7z020)"), out());
+
+            assertEquals(UfbrCli.EXIT_OK, run(tmp, List.of(ftdi), false, "--busdev", "3:7", "--forget"));
+            assertTrue(out().contains("✔ Olvidado: Adept (Digilent) (3:7) ya no se asocia a pynq-z2"), out());
+            assertTrue(new KnownProbes(tmp.resolve("probes.json")).lookup(ftdi).isEmpty());
+            assertEquals(UfbrCli.EXIT_OK, run(tmp, List.of(ftdi), false, "--busdev", "3:7", "--forget"));
+            assertTrue(out().contains("no estaba recordado"), out());
+        } finally {
+            if (old == null) {
+                System.clearProperty("ufbr.usb.devroot");
+            } else {
+                System.setProperty("ufbr.usb.devroot", old);
+            }
+        }
+    }
+
+    @Test
+    void rememberYForgetSoloConBusdev(@TempDir Path tmp) {
+        assertThrows(Args.UsageException.class, () -> new DetectCommand(System.out, System.err,
+                dir -> BoardRepository.fromDirectory(Path.of("boards")), List::of, Optional::empty,
+                () -> new KnownProbes(tmp.resolve("p.json"))).run(List.of("--remember", "pynq-z2")));
+        assertThrows(Args.UsageException.class, () -> new DetectCommand(System.out, System.err,
+                dir -> BoardRepository.fromDirectory(Path.of("boards")), List::of, Optional::empty,
+                () -> new KnownProbes(tmp.resolve("p.json"))).run(List.of("--busdev", "3:7", "--forget", "--remember",
+                "x")));
+    }
+
+    @Test
     void sinPermisoNoEjecutaNada(@TempDir Path tmp) throws Exception {
         UsbDevice ftdi = new UsbDevice("3-1", 3, 7, "0403", "6010", "Digilent", "Adept", "S1", false);
         String old = System.getProperty("ufbr.usb.devroot");

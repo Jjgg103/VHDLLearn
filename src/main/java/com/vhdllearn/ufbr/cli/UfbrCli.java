@@ -180,10 +180,13 @@ public final class UfbrCli {
                                          openFPGALoader, tras comprobar que el bitstream y el chip de la
                                          cadena JTAG son los de la tarjeta. Usa el adaptador recordado
                                          para ella (detect / «Conexiones FPGA») o el único conectado
-                  detect [--all] [--busdev <bus:dev> --cable <cable>] [--offline]
+                  detect [--all] [--busdev <bus:dev> --cable <cable> [--remember <id>]] [--offline]
                                          Lista los USB y marca los adaptadores JTAG; con --busdev lee la
                                          cadena JTAG (openFPGALoader) y propone la tarjeta, buscándola
-                                         en internet si no está instalada
+                                         en internet si no está instalada. --remember <id> recuerda que
+                                         ese adaptador es esa tarjeta (solo si lleva un chip de la cadena)
+                  detect --busdev <bus:dev> --forget
+                                         Olvida el adaptador
                   doctor                 Muestra qué herramientas (libres y de fabricante) hay instaladas
                   version                Muestra la versión
                   help                   Muestra esta ayuda

@@ -17,13 +17,16 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * {@code ufbr detect [--all] [--busdev <bus:dev> --cable <cable>]}.
+ * {@code ufbr detect [--all] [--busdev <bus:dev> --cable <cable> [--remember <id>]]},
+ * {@code ufbr detect --busdev <bus:dev> --forget}.
  *
  * <p>Sin {@code --busdev}, lista los dispositivos USB y marca los adaptadores
  * JTAG (por el VID:PID de los cables de openFPGALoader) y los ya reconocidos.
  * Con {@code --busdev} y {@code --cable}, lee la cadena JTAG de ese adaptador y
  * propone las tarjetas de la base con ese chip. Es lo mismo que hace la ventana
- * «Conexiones FPGA» de la GUI.
+ * «Conexiones FPGA» de la GUI. Con {@code --remember <id>}, además recuerda que ese
+ * adaptador es esa tarjeta (como «Recordar esta tarjeta»), solo si la tarjeta lleva un
+ * chip de la cadena leída.
  */
 final class DetectCommand {
 
@@ -55,9 +58,20 @@ final class DetectCommand {
     }
 
     int run(List<String> argv) throws Args.UsageException {
-        Args a = Args.parse(argv, Set.of("busdev", "cable", "c", "boards-dir"), Set.of("all", "offline"));
+        Args a = Args.parse(argv, Set.of("busdev", "cable", "c", "boards-dir", "remember"),
+                Set.of("all", "offline", "forget"));
         if (!a.positional.isEmpty()) {
-            throw new Args.UsageException("uso: ufbr detect [--all] [--busdev <bus:dev> --cable <cable>] [--offline]");
+            throw new Args.UsageException("uso: ufbr detect [--all] [--busdev <bus:dev> --cable <cable>"
+                    + " [--remember <id>]] [--offline] | ufbr detect --busdev <bus:dev> --forget");
+        }
+        if ((a.option("remember").isPresent() || a.flag("forget")) && a.option("busdev").isEmpty()) {
+            throw new Args.UsageException("--remember y --forget van con --busdev <bus:dev> (ufbr detect lista los USB)");
+        }
+        if (a.option("remember").isPresent() && a.flag("forget")) {
+            throw new Args.UsageException("--remember y --forget no van juntos");
+        }
+        if (a.flag("forget")) {
+            return forget(a.option("busdev").get(), usb.get(), known.get());
         }
         Optional<OpenFpgaLoader> ofl = tool.get();
         List<OpenFpgaLoader.Cable> cables = ofl.map(OpenFpgaLoader::listCables).orElse(List.of());
@@ -146,8 +160,103 @@ final class DetectCommand {
                     + ") hay " + remote.size() + " tarjeta(s) con ese chip:");
             remote.forEach(x -> out.println("  " + x.id() + "  (" + x.part() + (x.summary().isEmpty() ? "" : "; "
                     + x.summary()) + ")"));
-            out.println("Instala la tuya con: ufbr boards install <id>");
+            if (a.option("remember").isEmpty()) {
+                out.println("Instala la tuya con: ufbr boards install <id>");
+            }
         }
+        if (a.option("remember").isPresent()) {
+            return remember(a.option("remember").get(), dev.get(), c, det.chain(), rec, remote, kp, svc, repo,
+                    a.option("boards-dir").isEmpty());
+        }
+        if (rec.candidates().size() + remote.size() > 0) {
+            out.println("Para recordarla: ufbr detect --busdev " + dev.get().busDev() + " --cable " + c
+                    + " --remember <id>");
+        }
+        return UfbrCli.EXIT_OK;
+    }
+
+    /**
+     * Recuerda que el adaptador {@code dev} es la tarjeta {@code id}. Solo si {@code id} es
+     * una candidata: una tarjeta instalada o del catálogo que lleva un chip de la cadena.
+     */
+    private int remember(String id, UsbDevice dev, String cable, List<OpenFpgaLoader.ChainDevice> chain,
+                         BoardRecognizer.Recognition rec, List<LitexCatalog.Entry> remote, KnownProbes kp,
+                         BoardService svc, BoardRepository repo, boolean manageStore) {
+        Optional<BoardRecognizer.Candidate> local = rec.candidates().stream()
+                .filter(x -> x.board().id().equals(id)).findFirst();
+        if (local.isEmpty()) {
+            Optional<LitexCatalog.Entry> e = remote.stream().filter(x -> x.id().equals(id)).findFirst();
+            if (e.isEmpty()) {
+                String chips = chain.stream().filter(OpenFpgaLoader.ChainDevice::isFpga)
+                        .map(OpenFpgaLoader.ChainDevice::model).toList().toString();
+                err.println("ufbr: no se recuerda: '" + id + "' no es una de las tarjetas candidatas para el chip "
+                        + chips + " (o no existe). Elige una de la lista de arriba.");
+                return UfbrCli.EXIT_FAILURE;
+            }
+            try {
+                out.println("Descargando " + id + " de " + LitexCatalog.REPOSITORY + "...");
+                svc.install(id, false);
+            } catch (IOException ex) {
+                err.println("ufbr: no se pudo instalar " + id + ": " + ex.getMessage());
+                return UfbrCli.EXIT_FAILURE;
+            }
+            local = BoardRecognizer.recognize(chain, repo).candidates().stream()
+                    .filter(x -> x.board().id().equals(id)).findFirst();
+            if (local.isEmpty()) {
+                err.println("ufbr: " + id + " se instaló pero no aparece como candidata; no se recuerda.");
+                return UfbrCli.EXIT_FAILURE;
+            }
+        }
+        OpenFpgaLoader.ChainDevice fpga = local.get().fpga();
+        try {
+            kp.remember(dev, new KnownProbes.Known(id, cable,
+                    fpga == null || fpga.idcode() == null ? null : String.format("0x%08x", fpga.idcode()),
+                    fpga == null ? null : fpga.model(), java.time.LocalDate.now().toString()));
+        } catch (IOException ex) {
+            err.println("ufbr: no se pudo guardar en " + kp.file() + ": " + ex.getMessage());
+            return UfbrCli.EXIT_FAILURE;
+        }
+        out.println("✔ Recordado: " + dev.label() + " (" + dev.busDev() + ") es una " + local.get().name() + " ("
+                + id + "), cable " + cable + ".");
+        if (!local.get().exact()) {
+            out.println("• Aviso: el chip coincide solo en parte con el de la tarjeta; compruébalo.");
+        }
+        if (dev.serial() == null || dev.serial().isBlank()) {
+            out.println("• El adaptador no tiene número de serie: se recuerda por el puerto USB (" + dev.sysName()
+                    + "). En otro puerto habrá que recordarlo de nuevo.");
+        }
+        if (manageStore && svc != null) {
+            try {
+                List<String> removed = svc.use(id);
+                if (!removed.isEmpty()) {
+                    out.println("Desinstaladas las tarjetas descargadas que ya no se usan: " + String.join(", ", removed));
+                }
+            } catch (IOException ex) {
+                err.println("ufbr: aviso: no se pudo actualizar " + BoardService.dataDir() + ": " + ex.getMessage());
+            }
+        }
+        return UfbrCli.EXIT_OK;
+    }
+
+    private int forget(String busdev, List<UsbDevice> devs, KnownProbes kp) {
+        Optional<UsbDevice> dev = devs.stream().filter(d -> d.busDev().equals(busdev)).findFirst();
+        if (dev.isEmpty()) {
+            err.println("ufbr: no hay ningún dispositivo USB en " + busdev + " (ufbr detect los lista).");
+            return UfbrCli.EXIT_FAILURE;
+        }
+        Optional<KnownProbes.Known> k = kp.lookup(dev.get());
+        if (k.isEmpty()) {
+            out.println(dev.get().label() + " (" + busdev + ") no estaba recordado.");
+            return UfbrCli.EXIT_OK;
+        }
+        try {
+            kp.forget(dev.get());
+        } catch (IOException ex) {
+            err.println("ufbr: no se pudo guardar en " + kp.file() + ": " + ex.getMessage());
+            return UfbrCli.EXIT_FAILURE;
+        }
+        out.println("✔ Olvidado: " + dev.get().label() + " (" + busdev + ") ya no se asocia a " + k.get().board()
+                + ". Su tarjeta vuelve a poder borrarse al limpiar.");
         return UfbrCli.EXIT_OK;
     }
 

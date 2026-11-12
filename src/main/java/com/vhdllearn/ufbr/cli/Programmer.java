@@ -197,7 +197,8 @@ final class Programmer {
             err.println("ufbr: el adaptador conectado (" + d.label() + ", " + d.busDev() + ") está recordado como "
                     + kp.lookup(d).get().board() + ", no como " + board.id() + ". Un bitstream para otra tarjeta"
                     + " puede poner salidas contra salidas. Si de verdad es una " + board.id() + ", reconócela de"
-                    + " nuevo (ufbr detect --busdev " + d.busDev() + " o «Conexiones FPGA») o usa --busdev "
+                    + " nuevo (ufbr detect --busdev " + d.busDev() + " --cable <cable> --remember " + board.id()
+                    + ", o «Conexiones FPGA») o usa --busdev "
                     + d.busDev() + ".");
             return Optional.empty();
         }
@@ -236,8 +237,8 @@ final class Programmer {
             return Optional.of(m.getFirst());
         }
         err.println("ufbr: " + dev.vidPid() + " puede ser varios cables de openFPGALoader (" + String.join(", ", m)
-                + "); elige uno con --cable, o reconoce la tarjeta una vez con ufbr detect --busdev "
-                + dev.busDev() + " --cable <cable> o en la ventana «Conexiones FPGA»");
+                + "); elige uno con --cable, o recuerda la tarjeta una vez con ufbr detect --busdev "
+                + dev.busDev() + " --cable <cable> --remember <id> o en la ventana «Conexiones FPGA»");
         return Optional.empty();
     }
 

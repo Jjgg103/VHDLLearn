@@ -277,10 +277,21 @@ public class MainWindow extends JFrame {
     /** Abre (o trae al frente) la ventana de conexiones FPGA. */
     private void openFpgaConnections() {
         if (fpgaDialog == null || !fpgaDialog.isDisplayable()) {
-            fpgaDialog = new FpgaConnectionsDialog(this);
+            fpgaDialog = new FpgaConnectionsDialog(this, this::designForFpga);
         }
         fpgaDialog.setVisible(true);
         fpgaDialog.toFront();
+    }
+
+    /**
+     * El VHDL del editor para «Compilar y cargar» en la ventana FPGA: si tiene cambios o
+     * no se ha guardado nunca, lo guarda (preguntando dónde, si hace falta).
+     */
+    private Optional<java.nio.file.Path> designForFpga() {
+        if ((editor.getFile() == null || editor.isModified()) && !save()) {
+            return Optional.empty();
+        }
+        return editor.getFile() == null ? Optional.empty() : Optional.of(editor.getFile().toPath());
     }
 
     private static JMenuItem fkey(javax.swing.Action a, int key) {

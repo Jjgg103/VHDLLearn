@@ -17,7 +17,18 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.Window;
+import com.vhdllearn.ufbr.cli.UfbrCli;
+import com.vhdllearn.ufbr.tools.ToolInventory;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.function.Supplier;
+import javax.swing.JFileChooser;
+import javax.swing.JMenuItem;
+import javax.swing.JPopupMenu;
+import javax.swing.SwingUtilities;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -99,6 +110,11 @@ public final class FpgaConnectionsDialog extends JDialog {
     private InstalledBoardsDialog boardsDialog;
     private final JButton rememberBtn = new JButton("Recordar esta tarjeta");
     private final JButton forgetBtn = new JButton("Olvidar");
+    private final JButton loadBtn = new JButton("Cargar ▾");
+    /** Guarda el VHDL del editor si hace falta y da su ruta; vacío si no hay o el usuario cancela. */
+    private final Supplier<Optional<Path>> design;
+    /** Hay una compilación o una carga en marcha. */
+    private boolean busy;
 
     private final KnownProbes known = KnownProbes.standard();
     private Optional<OpenFpgaLoader> ofl = Optional.empty();
@@ -111,7 +127,16 @@ public final class FpgaConnectionsDialog extends JDialog {
     private String lastCable;
 
     public FpgaConnectionsDialog(Window owner) {
+        this(owner, Optional::empty);
+    }
+
+    /**
+     * @param design se llama en el hilo de Swing al elegir «Compilar y cargar el VHDL del
+     *               editor»: guarda el archivo si hace falta y devuelve su ruta
+     */
+    public FpgaConnectionsDialog(Window owner, Supplier<Optional<Path>> design) {
         super(owner, "Conexiones FPGA", ModalityType.MODELESS);
+        this.design = design;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         setSize(1010, 560);
         setLocationRelativeTo(owner);
@@ -148,6 +173,9 @@ public final class FpgaConnectionsDialog extends JDialog {
         recognize.addActionListener(e -> recognizeSelected());
         rememberBtn.addActionListener(e -> rememberSelected());
         forgetBtn.addActionListener(e -> forgetSelected());
+        loadBtn.setToolTipText("Compilar el VHDL del editor y cargarlo en esta tarjeta, o cargar un .bit ya hecho"
+                + " (en la SRAM de la FPGA: se borra al apagar la tarjeta)");
+        loadBtn.addActionListener(e -> loadMenu().show(loadBtn, 0, loadBtn.getHeight()));
         showSelected();
         refresh();
     }
@@ -290,6 +318,8 @@ public final class FpgaConnectionsDialog extends JDialog {
         btns.add(rememberBtn);
         btns.add(Box.createHorizontalStrut(4));
         btns.add(forgetBtn);
+        btns.add(Box.createHorizontalStrut(12));
+        btns.add(loadBtn);
         p.add(btns, c);
         return p;
     }
@@ -509,6 +539,8 @@ public final class FpgaConnectionsDialog extends JDialog {
         rememberBtn.setEnabled(r != null && (sel instanceof BoardRecognizer.Candidate || sel instanceof LitexCatalog.Entry)
                 && r.dev().equals(lastRecognized));
         forgetBtn.setEnabled(r != null && r.status() == Status.KNOWN);
+        loadBtn.setEnabled(r != null && r.status() == Status.KNOWN && ofl.isPresent() && !busy);
+        recognize.setEnabled(recognize.isEnabled() && !busy);
     }
 
     // ------------------------------------------------------------------ acciones
@@ -731,6 +763,102 @@ public final class FpgaConnectionsDialog extends JDialog {
         } catch (java.io.IOException ex) {
             JOptionPane.showMessageDialog(this, ex.getMessage(), "Olvidar", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    // ------------------------------------------------------------------ cargar
+
+    private JPopupMenu loadMenu() {
+        JPopupMenu m = new JPopupMenu();
+        JMenuItem fromEditor = new JMenuItem("Compilar y cargar el VHDL del editor");
+        fromEditor.addActionListener(e -> loadFromEditor());
+        JMenuItem fromFile = new JMenuItem("Cargar un archivo .bit...");
+        fromFile.addActionListener(e -> loadBitstream());
+        m.add(fromEditor);
+        m.add(fromFile);
+        return m;
+    }
+
+    private void loadFromEditor() {
+        Row r = list.getSelectedValue();
+        if (r == null || r.status() != Status.KNOWN) {
+            return;
+        }
+        Optional<Path> file = design.get();
+        if (file.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Abre o guarda primero un archivo VHDL en el editor.", "Cargar",
+                    JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        String board = known.lookup(r.dev()).map(KnownProbes.Known::board).orElseThrow();
+        runUfbr("Compilando " + file.get().getFileName() + " para " + board + " y cargándolo...",
+                loadArgs("build", file.get(), board, r.dev(), true));
+    }
+
+    private void loadBitstream() {
+        Row r = list.getSelectedValue();
+        if (r == null || r.status() != Status.KNOWN) {
+            return;
+        }
+        JFileChooser fc = new JFileChooser();
+        fc.setDialogTitle("Cargar un bitstream");
+        fc.setFileFilter(new FileNameExtensionFilter("Bitstream (*.bit)", "bit"));
+        design.get().map(p -> p.toAbsolutePath().getParent()).ifPresent(dir -> {
+            Path build = dir.resolve("build");
+            fc.setCurrentDirectory((Files.isDirectory(build) ? build : dir).toFile());
+        });
+        if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        String board = known.lookup(r.dev()).map(KnownProbes.Known::board).orElseThrow();
+        runUfbr("Cargando " + fc.getSelectedFile().getName() + " en " + board + "...",
+                loadArgs("program", fc.getSelectedFile().toPath(), board, r.dev(), false));
+    }
+
+    /** Argumentos de {@code ufbr build ... --program} o {@code ufbr program ...} para este adaptador. */
+    static List<String> loadArgs(String command, Path file, String board, UsbDevice dev, boolean build) {
+        List<String> a = new ArrayList<>(List.of(command, file.toAbsolutePath().toString(), "--board", board));
+        if (build) {
+            a.add("--program");
+        }
+        a.addAll(List.of("--busdev", dev.busDev()));
+        return a;
+    }
+
+    /** Ejecuta el CLI de UFBR en segundo plano y va mostrando su salida. */
+    private void runUfbr(String heading, List<String> args) {
+        busy = true;
+        updateButtons();
+        result.setText(heading + "\n$ ufbr " + String.join(" ", args) + "\n\n");
+        LineSink sink = new LineSink(s -> SwingUtilities.invokeLater(() -> {
+            result.append(s);
+            result.setCaretPosition(result.getDocument().getLength());
+        }));
+        new SwingWorker<Integer, Void>() {
+            @Override
+            protected Integer doInBackground() {
+                PrintStream ps = new PrintStream(sink, true, StandardCharsets.UTF_8);
+                return new UfbrCli(ps, ps, new ToolInventory()).run(args.toArray(String[]::new));
+            }
+
+            @Override
+            protected void done() {
+                sink.flush();
+                busy = false;
+                SwingUtilities.invokeLater(() -> {
+                    try {
+                        int code = get();
+                        result.append(code == UfbrCli.EXIT_OK ? "\n✔ Hecho.\n"
+                                : "\n✘ No se completó (código " + code + "). El motivo está arriba.\n");
+                    } catch (ExecutionException ex) {
+                        result.append("\n✘ Error: " + ex.getCause() + "\n");
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                    }
+                    result.setCaretPosition(result.getDocument().getLength());
+                    updateButtons();
+                });
+            }
+        }.execute();
     }
 
     static String permissionHelp(UsbDevice d) {

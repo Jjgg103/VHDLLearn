@@ -231,8 +231,8 @@ Pendiente:
 - [ ] Frecuencias que no son números redondos: un periodo de 83,333 ns da 12 000 048 Hz.
 - [ ] Construir el catálogo tarda ≈8 s (valida 310 tarjetas con el esquema); se
       hace una vez y en segundo plano, pero podría validarse solo al instalar.
-- [ ] Documentación: actualizar la guía y el informe técnico de UFBR (LaTeX) con los
-      hitos 4 y 5 (`ARCHITECTURE.md` ya los tiene, con «Cómo agregar un backend»).
+- [x] Documentación: guía e informe técnico de UFBR (LaTeX) actualizados con los hitos
+      4 a 6 el 2026-11-12 (código del commit `a4501f5`).
 
 ## Cómo retomar
 

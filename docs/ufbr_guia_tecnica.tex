@@ -91,8 +91,8 @@
   \Large Guía técnica del código\\[4pt]
   \normalsize Arquitectura, modelo de tarjeta, carga y validación, importadores,
   entidad superior, mapeo de pines, detección, catálogo de tarjetas de internet,
-  línea de comandos, pruebas y recetas}
-\author{Estado del código en el commit \texttt{c42dd70} (rama \texttt{ufbr-v0.1}, hitos 0 a 3,
+  compilación, informes, programación, línea de comandos, pruebas y recetas}
+\author{Estado del código en el commit \texttt{a4501f5} (rama \texttt{ufbr-v0.1}, hitos 0 a 6,
   detección y catálogo)}
 \date{}
 
@@ -102,7 +102,7 @@
 
 \begin{nota}[Cómo usar esta guía]
 La guía se lee con el código abierto al lado. Las referencias del tipo
-\lin{SourceCitations.java}{120} indican archivo y línea en el commit \texttt{c42dd70}. Si el
+\lin{SourceCitations.java}{120} indican archivo y línea en el commit \texttt{a4501f5}. Si el
 código cambia, búscalas por el nombre del método.
 \begin{itemize}
   \item Las secciones~\ref{sec:general} a~\ref{sec:repositorio} dan la visión de conjunto.
@@ -112,6 +112,8 @@ código cambia, búscalas por el nombre del método.
     (rangos y genéricos) y cómo se decide a qué pin va cada bit.
   \item La sección~\ref{sec:catalogo} explica cómo se reconoce la tarjeta conectada y cómo
     se descargan, se guardan y se borran las tarjetas del catálogo de internet.
+  \item La sección~\ref{sec:compilacion} explica cómo se compila hasta el bitstream, cómo se
+    leen los informes de las herramientas y cómo se carga la FPGA sin equivocarse de tarjeta.
   \item La sección~\ref{sec:flujos} sigue, paso a paso, lo que hace el código con cada
     comando.
   \item La sección~\ref{sec:clases} describe cada clase. El resto es referencia:
@@ -147,10 +149,12 @@ Para que el programa no pese, UFBR no trae cientos de tarjetas: incluye una base
 necesita desde el catálogo de LiteX-boards. Las descargadas que dejan de usarse se borran,
 salvo las que el usuario marca para mantener.
 
-UFBR es un proyecto \textbf{independiente del fabricante}. Vivado, Quartus o Gowin serán
-backends opcionales; el objetivo a largo plazo es un flujo completamente libre:
+UFBR es un proyecto \textbf{independiente del fabricante}. Vivado, Quartus o Gowin son
+backends opcionales (hoy existe el de Vivado, sin probar). El flujo de referencia es libre:
 GHDL (síntesis de VHDL) \flecha{} yosys \flecha{} nextpnr \flecha{} generador de
-bitstream \flecha{} openFPGALoader.
+bitstream \flecha{} openFPGALoader. Para la serie~7 de Xilinx ya funciona de punta a punta:
+el 12 de noviembre un bitstream generado así se cargó en una PYNQ-Z1 y funcionó, y
+\texttt{ufbr build} genera ese mismo bitstream.
 
 \subsection{Qué hace hoy}
 
@@ -172,14 +176,17 @@ Comando & Qué hace \\
 \texttt{ufbr map <top.vhd> --board <id>} & Asigna cada bit de la entidad superior a un pin de la tarjeta y muestra la tabla; si la tarjeta está en el catálogo y no instalada, la descarga \\
 \texttt{ufbr detect} & Lista los USB y marca los adaptadores JTAG \\
 \texttt{ufbr detect --busdev <b:d> --cable <c>} & Lee la cadena JTAG con openFPGALoader y propone tarjetas (instaladas y de internet) \\
+\texttt{ufbr build <top.vhd> --board <id>} & Genera las restricciones y los scripts del backend, compila hasta el bitstream y muestra tiempos y ocupación; \texttt{--dry-run} solo enseña el plan \\
+\texttt{ufbr build ... --program} & Además, si la compilación terminó bien, carga el bitstream en la tarjeta \\
+\texttt{ufbr program <bit> --board <id>} & Carga un bitstream en la SRAM de la FPGA tras comprobar bitstream, adaptador y cadena JTAG \\
 \texttt{ufbr version}, \texttt{help} & Versión y ayuda \\
 \bottomrule
 \end{tabularx}
 \end{center}
 
-Aún no existen \texttt{build} ni \texttt{program}. Responden con el hito que los traerá y el
-código de salida~3. En la GUI, la ventana «Conexiones FPGA» (F8) hace lo mismo que
-\texttt{detect} y tiene el botón «Tarjetas instaladas...» (sección~\ref{sec:gui}).
+En la GUI, la ventana «Conexiones FPGA» (F8) hace lo mismo que \texttt{detect} y tiene el
+botón «Tarjetas instaladas...» (sección~\ref{sec:gui}). Compilar y cargar solo se puede hacer
+por ahora desde el CLI.
 
 \subsection{Relación con VHDLLearn}
 
@@ -210,12 +217,13 @@ CLI (\lin{App.java}{16}).
   \node[caja]   (map)    at (-3.6,2.4) {\textbf{mapping}\\Annotation, Mapper,\\Mapping};
   \node[caja]   (hdl)    at (0.9,2.4)  {\textbf{hdl}\\HdlAnalyzer, TopLevel};
   \node[ajeno]  (vhdl)   at (0.9,4.4)  {\textbf{vhdl}: VhdlParser, ConstEval\\\textbf{ghdl}: GhdlRunner};
-  \node[caja]   (cli)    at (0,0)      {\textbf{cli}\\UfbrCli, BoardsCommand, ImportCommand,\\PortsCommand, MapCommand,\\DetectCommand, Args};
+  \node[caja]   (cli)    at (0,0)      {\textbf{cli}\\UfbrCli, Args, DesignLoader,\\BoardsCommand, ImportCommand,\\PortsCommand, MapCommand,\\BuildCommand, ProgramCommand,\\DetectCommand, Programmer};
   \node[doc]    (yaml)   at (-5.2,0)   {\archivo{boards/*.yaml}\\\archivo{boards/sources/}};
-  \node[caja]   (tools)  at (5,0)      {\textbf{tools}\\ToolInventory};
+  \node[caja]   (back)   at (5.3,0)    {\textbf{backend}\\Backend, BuildPlan, BuildRunner,\\OpenXc7Backend, VivadoBackend,\\XdcWriter, NextpnrReport};
+  \node[caja]   (tools)  at (5.3,-2.4) {\textbf{tools}\\ToolInventory, ToolLocator};
   \node[caja]   (repo)   at (-4,-2.2)  {\textbf{board}\\BoardRepository};
   \node[caja]   (imp)    at (1.4,-2.2) {\textbf{importer}\\Importer, XdcImporter,\\PendingImporter};
-  \node[caja]   (util)   at (5,-2.2)   {\textbf{util}\\Executables,\\ProcessRunner};
+  \node[caja]   (util)   at (5.3,-4.2) {\textbf{util}\\Executables, ProcessRunner};
   \node[caja]   (loader) at (-4,-4)    {BoardLoader};
   \node[caja]   (schema) at (-7,-5.8)  {BoardSchema\\+ YamlLines};
   \node[caja]   (valid)  at (-4,-5.8)  {BoardValidator};
@@ -224,6 +232,8 @@ CLI (\lin{App.java}{16}).
   \node[caja]   (model)  at (3,-5.8)   {\textbf{model}\\Board, Fpga, Clock,\\Resource, PinSpec, Fact};
   \draw[flecha] (cli) -- (repo);
   \draw[flecha] (cli) -- (imp);
+  \draw[flecha] (cli) -- (back);
+  \draw[flecha] (back) -- (tools);
   \draw[flecha] (cli) -- (tools);
   \draw[flecha] (tools) -- (util);
   \draw[flecha] (yaml) -- (repo);
@@ -241,8 +251,8 @@ CLI (\lin{App.java}{16}).
   \draw[flecha] (hdl) -- (vhdl);
 \end{tikzpicture}
 \caption{Paquetes de UFBR. Las flechas indican «usa». En azul, los paquetes compartidos con
-la GUI de VHDLLearn. Los backends (hitos 4 a 6) aún no existen. La detección y el catálogo
-se detallan en la figura~\ref{fig:catalogo}.}
+la GUI de VHDLLearn. La detección y el catálogo se detallan en la
+figura~\ref{fig:catalogo}; la compilación y la programación, en la figura~\ref{fig:compilacion}.}
 \end{figure}
 
 \begin{itemize}
@@ -266,14 +276,20 @@ se detallan en la figura~\ref{fig:catalogo}.}
     las convierte en un \clase{Board}.
   \item \textbf{store}: la única parte que usa internet. Descarga el catálogo y las
     tarjetas, las guarda en el disco del usuario y borra las que no se mantienen.
+  \item \textbf{backend}: de VHDL + pines a bitstream. Cada backend \emph{planifica} (qué
+    archivos escribir y qué programas ejecutar); \clase{BuildRunner} ejecuta el plan, y el
+    backend lee después los informes de sus herramientas.
   \item \textbf{cli}: analiza los argumentos, llama a lo anterior e imprime. Ningún otro
-    paquete escribe en la consola.
+    paquete escribe en la consola. \clase{DesignLoader} reúne lo común a \texttt{map},
+    \texttt{build} y \texttt{program}, y \clase{Programmer} hace la carga en la tarjeta.
 \end{itemize}
 
 El CLI es de un solo hilo: ejecuta cada comando de principio a fin. La GUI hace las
 descargas y la lectura de JTAG en un \texttt{SwingWorker}, fuera del hilo de Swing. Los
-procesos externos (\texttt{--version} de cada herramienta, \texttt{ghdl -s}) se lanzan con
-\clase{ProcessRunner}, que lee su salida en un hilo auxiliar.
+procesos externos (\texttt{--version} de cada herramienta, \texttt{ghdl -s}, openFPGALoader)
+se lanzan con \clase{ProcessRunner}, que lee su salida en un hilo auxiliar. Los pasos de una
+compilación los lanza \clase{BuildRunner} con la salida redirigida directamente a su log, sin
+límite de tamaño.
 
 %======================================================================
 \section{Estructura del repositorio}
@@ -299,7 +315,7 @@ VHDLLearn/
     │   ├── vhdl/            VhdlParser, Design, ConstEval (compartidos con la GUI)
     │   ├── ghdl/ ...        (VHDLLearn)
     │   ├── ui/              ... FpgaConnectionsDialog, InstalledBoardsDialog
-    │   └── ufbr/{cli, model, board, importer, tools, hdl, mapping, hw, litex, store}
+    │   └── ufbr/{cli, model, board, importer, tools, hdl, mapping, hw, litex, store, backend}
     ├── main/resources/ufbr/board.schema.json
     └── test/
         ├── java/com/vhdllearn/{util, ghdl, vhdl, ufbr/...}
@@ -314,6 +330,14 @@ VHDLLearn/
 ├── boards/sources/<id>/<plataforma>.py
 └── installed.json               origen, último uso y «mantener» de cada una
 ~/.config/ufbr/probes.json       qué adaptador USB es qué tarjeta
+
+<carpeta del VHDL>/build/<tarjeta>/   lo que escribe ufbr build (o -o <dir>)
+├── src/top.vhd                  copia del diseño, con un nombre sin espacios
+├── Top.xdc, synth.ys            restricciones y script (openxc7); build.tcl (vivado)
+├── Top.json, Top.fasm, Top.frames   intermedios
+├── report.json                  tiempos y ocupación de nextpnr
+├── synth.log, pnr.log, ...      un log completo por paso
+└── Top.bit                      el bitstream
 \end{Verbatim}
 
 \begin{cuidado}[Lo que no se debe editar a mano]
@@ -714,12 +738,13 @@ que se descarga una vez y tarjetas que se descargan una a una cuando hacen falta
     \archivo{/sys/bus/usb/devices}, sin permisos: VID:PID, fabricante, producto, número de
     serie y nodo de dispositivo. Se puede apuntar a otro árbol con
     \texttt{-Dufbr.usb.sysfs} para las pruebas.
-  \item \clase{OpenFpgaLoader} (\lin{OpenFpgaLoader.java}{91}) localiza el programa y lee
+  \item \clase{OpenFpgaLoader} (\lin{OpenFpgaLoader.java}{108}) localiza el programa con
+    \clase{ToolLocator} y lee
     sus catálogos (\texttt{--list-cables}, \texttt{--list-fpga}). Un USB cuyo VID:PID es
     el de un cable conocido se marca como adaptador JTAG (ámbar en la GUI).
-  \item \metodo{detect} (\lin{OpenFpgaLoader.java}{129}) ejecuta
+  \item \metodo{detect} (\lin{OpenFpgaLoader.java}{134}) ejecuta
     \texttt{openFPGALoader -c <cable> --busdev-num <b:d> --detect} y
-    \metodo{parseDetect} (\lin{OpenFpgaLoader.java}{207}) convierte la salida en una lista
+    \metodo{parseDetect} (\lin{OpenFpgaLoader.java}{248}) convierte la salida en una lista
     de \clase{ChainDevice} (posición, IDCODE, fabricante, familia, modelo). En un Zynq la
     cadena tiene dos elementos: el procesador ARM y la FPGA.
   \item \metodo{BoardRecognizer.recognize} (\lin{BoardRecognizer.java}{58}) compara el
@@ -873,6 +898,245 @@ no se conectan. No hace falta ninguna biblioteca nueva.
 \end{itemize}
 
 %======================================================================
+\section{Compilación y programación}
+\label{sec:compilacion}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  caja/.style={draw=teal!60!black,fill=teal!5,rounded corners=2pt,align=center,
+    font=\small,minimum height=8mm,inner sep=4pt},
+  doc/.style={draw=orange!70!black,fill=orange!5,align=center,font=\small,inner sep=4pt},
+  herr/.style={draw=blue!50!black,fill=blue!4,align=center,font=\small,inner sep=4pt,rounded corners=2pt},
+  flecha/.style={-{Stealth[length=2.2mm]},thick,black!60},
+  lbl/.style={font=\scriptsize,text=black!60}]
+  \node[doc]  (vhd)  at (-7,2.8)   {\archivo{top.vhd}};
+  \node[caja] (dl)   at (-3.6,2.8) {\textbf{DesignLoader}\\tarjeta, TopLevel, Mapping};
+  \node[caja] (be)   at (0.8,2.8)  {\textbf{Backend.plan}\\XdcWriter, XilinxPart};
+  \node[doc]  (plan) at (5.6,2.8)  {\textbf{BuildPlan}\\archivos + pasos\\(\texttt{--dry-run})};
+  \node[caja] (run)  at (5.6,0.4)  {\textbf{BuildRunner}\\un log por paso};
+  \node[herr] (tools)at (1.0,0.4)  {yosys + GHDL, nextpnr-xilinx,\\fasm2frames, xc7frames2bit\\\flecha{} \archivo{Top.bit}};
+  \node[caja] (rep)  at (-3.8,0.4) {\textbf{Backend.report}\\informes y logs};
+  \node[caja] (prog) at (-3.8,-2)  {\textbf{Programmer}\\bitstream, adaptador, cadena};
+  \node[herr] (ofl)  at (1.0,-2)   {openFPGALoader\\\texttt{--detect}, carga en SRAM};
+  \node[doc]  (fpga) at (5.6,-2)   {FPGA configurada\\(DONE alto)};
+  \draw[flecha] (vhd) -- (dl);
+  \draw[flecha] (dl) -- (be);
+  \draw[flecha] (be) -- (plan);
+  \draw[flecha] (plan) -- (run);
+  \draw[flecha] (run) -- (tools);
+  \draw[flecha] (tools) -- (rep);
+  \draw[flecha] (rep) -- node[right,lbl]{\texttt{--program}, si cumple} (prog);
+  \draw[flecha] (prog) -- (ofl);
+  \draw[flecha] (ofl) -- (fpga);
+\end{tikzpicture}
+\caption{De \texttt{ufbr build ... --program} a la FPGA configurada. En azul, las herramientas
+externas: \clase{BuildRunner} las ejecuta y \metodo{Backend.report} lee sus logs y su
+\archivo{report.json}. El plan es lo único que depende del backend; la ejecución y la carga son
+comunes.}
+\label{fig:compilacion}
+\end{figure}
+
+\subsection{Backends y plan (\archivo{ufbr.backend})}
+
+\begin{itemize}
+  \item \clase{Backend} (\lin{Backend.java}{34}) tiene cinco métodos: \metodo{id},
+    \metodo{description}, \metodo{unsupported(Board)} (el motivo por el que no sirve, o
+    vacío), \metodo{requiredTools} y \metodo{plan(BuildRequest)}. Dos más tienen una versión
+    por defecto: \metodo{report} (\lin{Backend.java}{41}) y \metodo{knownIssues}
+    (\lin{Backend.java}{49}).
+  \item Un backend \textbf{solo planifica}. \clase{BuildPlan} (\lin{BuildPlan.java}{21})
+    lleva el part en la forma de la herramienta, el directorio de compilación, los archivos
+    a escribir (\clase{GeneratedFile}: ruta relativa, contenido, descripción y, si es una copia
+    de un archivo del usuario, su \texttt{origin}), los pasos (\clase{Step}: nombre, programa y
+    argumentos, log, tiempo máximo y variables de entorno, \lin{BuildPlan.java}{51}), el
+    bitstream final y los problemas. \texttt{--dry-run} enseña exactamente eso, y los
+    backends se prueban sin lanzar ningún proceso.
+  \item Los problemas \emph{de entorno} (falta un programa, falta la chipdb) también van en
+    el plan, como errores. El plan se puede enseñar igual: el programa que falta aparece con
+    su nombre a secas.
+  \item \metodo{Backends.choose} (\lin{Backends.java}{44}) elige el primero que sirve para la
+    tarjeta y tiene sus programas instalados; si ninguno los tiene, el primero que sirve. El
+    orden es \texttt{openxc7}, \texttt{vivado}: los libres primero.
+  \item \metodo{Sources.safeName} (\lin{Sources.java}{16}): el VHDL se copia a \archivo{src/}
+    con un nombre sin espacios ni caracteres especiales (\texttt{mi diseño.vhd} \flecha{}
+    \texttt{mi\_dise\_o.vhd}), porque el lector de scripts de yosys no admite comillas en
+    las rutas. Todo lo demás usa rutas relativas al directorio de compilación.
+\end{itemize}
+
+\subsection{Las restricciones: \clase{XdcWriter} y \clase{XilinxPart}}
+
+\metodo{XdcWriter.write} (\lin{XdcWriter.java}{38}) recorre el \clase{Mapping}: un
+\texttt{set\_property -dict \{PACKAGE\_PIN ... IOSTANDARD ...\}} por bit, con un comentario
+que dice a qué recurso va y de qué línea de la tarjeta sale, y un \texttt{create\_clock} por
+cada bit que va a un reloj. El periodo sale de la frecuencia de la tarjeta con tres decimales
+como máximo (\metodo{periodNs}, \lin{XdcWriter.java}{98}): 125~MHz \flecha{} \texttt{8},
+12~MHz \flecha{} \texttt{83.333}. Si un pin no tiene estándar (solo posible con
+\texttt{--allow-unverified}) se escribe solo \texttt{PACKAGE\_PIN} y se avisa; si un reloj no
+tiene frecuencia, no se escribe su \texttt{create\_clock} y se avisa.
+
+\begin{lstlisting}[language=XDC]
+# led[0] → user_led[0] (documented, sources/digilent-pynq-z1/digilent_pynq_z1.py:17)
+set_property -dict {PACKAGE_PIN R14 IOSTANDARD LVCMOS33} [get_ports {led[0]}]
+# sysclk: 125000000 Hz (documented, sources/digilent-pynq-z1/digilent_pynq_z1.py:167)
+create_clock -period 8 -name sysclk [get_ports {clk}]
+\end{lstlisting}
+
+Los nombres de los puertos se escriben \textbf{tal como están declarados}: el plugin de GHDL
+para yosys conserva las mayúsculas (\texttt{Top}, \texttt{LED[0]}). \metodo{XilinxPart.of}
+(\lin{XilinxPart.java}{36}) compone el part con \texttt{device} + \texttt{package} +
+\texttt{speed\_grade}, que el modelo ya tiene separados, y no con \texttt{part}, porque LiteX
+lo escribe con guiones (\texttt{xc7z020-clg400-1}). Si alguno de los tres no es confiable,
+hace falta \texttt{--allow-unverified}.
+
+\subsection{El backend libre: \clase{OpenXc7Backend}}
+
+\metodo{plan} (\lin{OpenXc7Backend.java}{89}) da cuatro pasos:
+
+\begin{lstlisting}
+yosys -m ghdl -s synth.ys                       # ghdl --std=08 ...; synth_xilinx -flatten -abc9 -arch xc7
+nextpnr-xilinx --chipdb <chipdb> --xdc Top.xdc --json Top.json --fasm Top.fasm --report report.json
+PYTHONHASHSEED=0 fasm2frames --part xc7z020clg400-1 --db-root <prjxray>/zynq7 Top.fasm Top.frames
+xc7frames2bit --part_file <prjxray>/zynq7/xc7z020clg400-1/part.yaml ... --output_file Top.bit
+\end{lstlisting}
+
+\begin{itemize}
+  \item Sirve para la serie~7 de Xilinx: \texttt{xc7a}, \texttt{xc7s}, \texttt{xc7k} y
+    \texttt{xc7z} (\metodo{unsupported}, \lin{OpenXc7Backend.java}{71}).
+  \item \clase{OpenXc7Package} localiza el paquete de apio (\metodo{locate},
+    \lin{OpenXc7Package.java}{61}): \texttt{-Dopenxc7.home}, \texttt{OPENXC7\_HOME}, junto al
+    nextpnr-xilinx encontrado o en \archivo{\textasciitilde/.apio/packages/openxc7}. Lee su
+    índice \archivo{XILINX-PARTS-INDEX.json}, que dice para cada part en qué directorio de
+    Project X-Ray está, qué chipdb necesita y si la versión la publica
+    (\metodo{part}, \lin{OpenXc7Package.java}{99}). Si la chipdb no está en el disco, el error
+    da la URL de la release (\metodo{assetUrl}, \lin{OpenXc7Package.java}{119}).
+  \item El script de yosys (\lin{OpenXc7Backend.java}{133}) usa el plugin de GHDL y no
+    \texttt{ghdl --synth --out=verilog}, que aplana \texttt{std\_logic\_vector(0 downto 0)} a
+    un escalar.
+  \item \texttt{PYTHONHASHSEED=0} (\lin{OpenXc7Backend.java}{43}): ver el cuadro siguiente.
+  \item En Zynq el plan añade una nota (\lin{OpenXc7Backend.java}{164}): el bitstream solo
+    configura la lógica; el procesador no se inicializa.
+\end{itemize}
+
+\begin{cuidado}[fasm2frames de openXC7 no era determinista]
+El \texttt{fasm2frames} de openXC7 2026-09-24 aplica reglas empíricas («glue») para imitar a
+Vivado. Una (\texttt{GFAN\_TIE\_ROOT\_GLUE}) recorre un \texttt{set} de Python, se queda con
+la primera característica \texttt{INT\_L\_X62...GFAN0.GND\_WIRE} y marca un bit en la baldosa
+diez filas más arriba. El orden del \texttt{set} depende de la semilla de hash, que Python
+cambia en cada ejecución: con una división de 16 bits, el mismo FASM daba unas veces
+bitstream y otras \texttt{KeyError: 'INT\_L\_X62Y156'}, una baldosa fuera del chip. Con la
+semilla fija el resultado es reproducible. Si aun así falla, \metodo{knownIssues}
+(\lin{OpenXc7Backend.java}{193}) reconoce el error y explica que no es del diseño. No se
+reintenta con otras semillas, porque eso elegiría a ciegas qué bit se añade.
+\end{cuidado}
+
+\subsection{El backend de Vivado: \clase{VivadoBackend}}
+
+\metodo{plan} (\lin{VivadoBackend.java}{52}) escribe el mismo XDC y un \archivo{build.tcl} de
+modo no proyecto (\lin{VivadoBackend.java}{65}): \texttt{read\_vhdl -vhdl2008} (igual que
+\texttt{ghdl --std=08}), \texttt{read\_xdc}, \texttt{synth\_design}, \texttt{opt\_design},
+\texttt{place\_design}, \texttt{route\_design}, los informes de tiempos y ocupación y
+\texttt{write\_bitstream}. El paso es \texttt{vivado -mode batch -source build.tcl}. Vivado no
+se puede instalar en esta máquina, así que el script \textbf{no se ha ejecutado nunca}; el plan
+lo dice en una nota.
+
+\subsection{Ejecución: \clase{BuildRunner}}
+
+\metodo{run} (\lin{BuildRunner.java}{63}) crea el directorio, \textbf{borra el bitstream
+anterior} (\lin{BuildRunner.java}{69}) para que uno viejo no pase por nuevo si falla algún
+paso, escribe los archivos y ejecuta los pasos en orden con ese directorio como directorio de
+trabajo. \metodo{exec} (\lin{BuildRunner.java}{92}) redirige la salida entera de cada paso a
+su log, añade las variables de entorno del paso y mata el proceso y sus hijos si se agota el
+tiempo. Se para en el primer paso que falla. Al final exige que exista el bitstream.
+
+\subsection{Informes y diagnósticos}
+
+\begin{itemize}
+  \item \clase{BuildReport} (\lin{BuildReport.java}{19}) es neutral: \texttt{available} (si
+    el backend sabe leer sus informes), un \clase{ClockTiming} por reloj (red, puerto al que
+    UFBR le puso \texttt{create\_clock} o \texttt{null}, frecuencia alcanzada y pedida), la
+    ocupación (\clase{Usage}) y los avisos de los logs.
+  \item \metodo{NextpnrReport.read} (\lin{NextpnrReport.java}{45}) lee \texttt{fmax} y
+    \texttt{utilization} del \archivo{report.json}. Un reloj restringido se llama
+    \texttt{"(internal) clk"}; se quita el prefijo (\lin{NextpnrReport.java}{67}) y se busca
+    el puerto entre los relojes del mapeo; si no coincide el nombre, por la frecuencia
+    (\lin{NextpnrReport.java}{72}). Un reloj que no está en el mapeo sale de la lógica:
+    nextpnr lo compara con 12~MHz, su valor por defecto, y UFBR no lo juzga.
+  \item De la serie~7 se muestran las celdas de \texttt{CELLS} (\lin{OpenXc7Backend.java}{176}):
+    LUT, biestables, CARRY4, BRAM, DSP48E1, BUFG y pines. \texttt{SLICE\_LUTX} cuenta
+    posiciones LUT5/LUT6, dos por LUT6 física, así que su total es el doble de las LUT del
+    catálogo de Xilinx. \texttt{PAD} se da sin total, porque incluye pines que la lógica no
+    puede usar.
+  \item \metodo{BuildCommand.timingProblems} (\lin{BuildCommand.java}{289}) decide qué es
+    grave. Un reloj de la tarjeta que no cumple es un \textbf{error} (aviso con
+    \texttt{--allow-timing-fail}): nextpnr-xilinx termina con código~0 aunque no cumpla, así
+    que si UFBR no lo comprobara nadie lo haría. Un reloj que sale de la lógica es un aviso que
+    propone un solo reloj con señal de habilitación.
+  \item \clase{LogDiagnostics} saca de los logs los mensajes de GHDL sobre la copia de
+    \archivo{src/} (\lin{LogDiagnostics.java}{30}) y los traduce a la ruta original con
+    \metodo{BuildPlan.sourceCopies} (\lin{BuildPlan.java}{63}), más las líneas
+    \texttt{ERROR:} de yosys y nextpnr. El \texttt{ERROR: vhdl import failed.} de yosys se
+    omite si ya hay errores de GHDL (\lin{LogDiagnostics.java}{89}). Si un paso falla sin
+    ninguna línea reconocible (un \texttt{Traceback} de Python), el CLI enseña las últimas 15
+    líneas del log.
+  \item El backend por defecto no lee informes y el CLI lo dice: «no se han comprobado los
+    tiempos ni la ocupación». La falta de datos nunca se presenta como éxito.
+\end{itemize}
+
+\subsection{Programación: \clase{Programmer}}
+
+\metodo{program} (\lin{Programmer.java}{55}) carga siempre en la \textbf{SRAM} (volátil; no
+toca la flash ni la SD) con \texttt{openFPGALoader -c <cable> --busdev-num <b:d>
+--index-chain <i> <bit>}. Antes hace estas comprobaciones, en orden, porque cargar en la
+tarjeta equivocada es el error que hay que evitar:
+
+\begin{enumerate}
+  \item \textbf{El bitstream} (\metodo{checkBitstream}, \lin{Programmer.java}{144}): si es un
+    \texttt{.bit} de Xilinx, \clase{XilinxBitstream} (\lin{XilinxBitstream.java}{36}) lee su
+    cabecera, y el part tiene que empezar por el dispositivo y el encapsulado de la tarjeta.
+    Otro encapsulado del mismo chip también se rechaza, porque cambia los pines. Vivado
+    escribe a veces el part sin \texttt{xc} (\texttt{7z020clg400}).
+  \item \textbf{El adaptador} (\metodo{chooseDevice}, \lin{Programmer.java}{168}):
+    \texttt{--busdev}; si no, el que \clase{KnownProbes} recuerda para esa tarjeta; si no, el
+    único adaptador JTAG conectado, \textbf{salvo que esté recordado como otra tarjeta}
+    (\lin{Programmer.java}{194}).
+  \item \textbf{El cable} (\metodo{chooseCable}, \lin{Programmer.java}{220}):
+    \texttt{--cable}, el recordado o el único que encaja con el VID:PID. Un FT2232
+    (0403:6010) encaja con muchos cables de openFPGALoader; entonces hay que elegirlo o haber
+    reconocido la tarjeta antes.
+  \item \textbf{La cadena JTAG} (\lin{Programmer.java}{90}): se lee en ese momento y tiene que
+    contener el chip de la tarjeta (\lin{Programmer.java}{100}). Su posición es el
+    \texttt{--index-chain}: en un Zynq, el~1, porque el~0 es el procesador ARM.
+\end{enumerate}
+
+Después de cargar, \metodo{OpenFpgaLoader.parseDone} (\lin{OpenFpgaLoader.java}{172}) lee la
+última aparición de \texttt{done 0}/\texttt{done 1} en la línea
+\texttt{ir: 1 isc\_done 1 isc\_ena 0 init 1 done 1} que imprime openFPGALoader~1.1.1 para la
+serie~7. DONE bajo es un fallo; si la familia no lo informa, se dice que no se comprobó.
+
+\begin{cuidado}[El mismo chip en otra tarjeta]
+La PYNQ-Z1 y la PYNQ-Z2 llevan el mismo xc7z020 y se conectan por el mismo tipo de adaptador.
+La cadena JTAG no las distingue, pero sus pines son distintos: un bitstream de una cargado en
+la otra puede poner salidas contra salidas. Por eso un adaptador recordado como otra tarjeta
+no se usa sin \texttt{--busdev}, y con \texttt{--busdev} se avisa.
+\end{cuidado}
+
+\clase{Hardware} agrupa el acceso al hardware (USB, openFPGALoader y adaptadores
+recordados) para que \texttt{detect}, \texttt{program} y \texttt{build --program} se puedan
+probar con un openFPGALoader falso.
+
+\subsection{Dónde se buscan las herramientas: \clase{ToolLocator}}
+
+\metodo{ToolLocator.standard} (\lin{ToolLocator.java}{30}) busca primero como
+\clase{Executables} (\texttt{-D<nombre>.path}, variable de entorno, \texttt{PATH}) y, si no lo
+encuentra, en los directorios de reserva (\metodo{extraDirs}, \lin{ToolLocator.java}{42}):
+los de \texttt{UFBR\_TOOL\_DIRS}, \archivo{\textasciitilde/.apio/packages/oss-cad-suite/bin},
+\archivo{.../openxc7/bin}, \archivo{\textasciitilde/oss-cad-suite/bin} y
+\archivo{/opt/oss-cad-suite/bin}. Así \texttt{ufbr build} funciona sin
+\texttt{source \textasciitilde/opt/fpga-libre.sh} y sin tapar el GHDL del sistema que usa la
+GUI. Lo usan \texttt{doctor}, los backends y \clase{OpenFpgaLoader}.
+
+%======================================================================
 \section{Recorridos por el código}
 \label{sec:flujos}
 
@@ -885,9 +1149,9 @@ java -cp target/VHDLLearn-1.0-SNAPSHOT.jar com.vhdllearn.ufbr.cli.UfbrCli <args>
 \end{lstlisting}
     Con \texttt{java -jar ... <comando>}, \clase{App.main} ve argumentos
     (\lin{App.java}{16}) y llama a \metodo{UfbrCli.main}.
-  \item \metodo{UfbrCli.run} (\lin{UfbrCli.java}{83}) elige el comando con un
-    \texttt{switch}. \texttt{boards}, \texttt{import}, \texttt{ports} y \texttt{map} se
-    ejecutan dentro de \metodo{usage} (\lin{UfbrCli.java}{123}), que convierte una
+  \item \metodo{UfbrCli.run} (\lin{UfbrCli.java}{93}) elige el comando con un
+    \texttt{switch}. Todos los subcomandos salvo \texttt{doctor} se ejecutan dentro de
+    \metodo{usage} (\lin{UfbrCli.java}{132}), que convierte una
     \clase{Args.UsageException} en mensaje y código~2.
   \item La base de tarjetas se elige así: \texttt{--boards-dir}, luego
     \texttt{-Dufbr.boards} o la variable \texttt{UFBR\_BOARDS}, y si no, la copia incluida
@@ -985,11 +1249,11 @@ java -cp target/VHDLLearn-1.0-SNAPSHOT.jar com.vhdllearn.ufbr.cli.UfbrCli <args>
 
 \subsection{\texttt{ufbr doctor}}
 
-\metodo{ToolInventory.scan} (\lin{ToolInventory.java}{42}) recorre
+\metodo{ToolInventory.scan} (\lin{ToolInventory.java}{41}) recorre
 \clase{ExternalTool.CATALOG} (\lin{ExternalTool.java}{33}), busca cada ejecutable con
-\clase{Executables} y, si lo encuentra, ejecuta sus argumentos de versión con 30~s de
+\clase{ToolLocator} y, si lo encuentra, ejecuta sus argumentos de versión con 30~s de
 límite y se queda con la primera línea. \metodo{UfbrCli.doctor}
-(\lin{UfbrCli.java}{182}) imprime la lista agrupada por función. Las suites de los
+(\lin{UfbrCli.java}{201}) imprime la lista agrupada por función. Las suites de los
 fabricantes aparecen como «Suite del fabricante (opcional)».
 
 \subsection{\texttt{ufbr ports}}
@@ -1008,12 +1272,14 @@ fabricantes aparecen como «Suite del fabricante (opcional)».
 \subsection{\texttt{ufbr map}}
 
 \begin{enumerate}
-  \item \metodo{MapCommand.run} (\lin{MapCommand.java}{46}) exige \texttt{--board} (o
-    \texttt{-b}) y abre la base como \texttt{boards}, respetando \texttt{--boards-dir}. Si la
-    tarjeta no está y no se dio \texttt{--boards-dir}, \metodo{fromCatalog}
-    (\lin{MapCommand.java}{159}) la instala si está en el catálogo \emph{ya descargado} (no
-    descarga el catálogo: eso lo hacen \texttt{detect} y \texttt{boards search}). Luego la
-    marca como usada y borra las descargadas que no se mantienen (\lin{MapCommand.java}{75}).
+  \item \metodo{MapCommand.run} (\lin{MapCommand.java}{39}) exige \texttt{--board} (o
+    \texttt{-b}) y llama a \metodo{DesignLoader.load} (\lin{DesignLoader.java}{75}), que lee
+    el archivo y busca la tarjeta con \metodo{board} (\lin{DesignLoader.java}{110}),
+    respetando \texttt{--boards-dir}. Si la tarjeta no está y no se dio \texttt{--boards-dir},
+    \metodo{fromCatalog} (\lin{DesignLoader.java}{144}) la instala si está en el catálogo
+    \emph{ya descargado} (no descarga el catálogo: eso lo hacen \texttt{detect} y
+    \texttt{boards search}). Luego la marca como usada y borra las descargadas que no se
+    mantienen (\lin{DesignLoader.java}{123}).
     Si la descripción de la tarjeta tiene errores, se para y los muestra: no se mapea contra
     una tarjeta que no pasa \texttt{boards check}.
   \item Analiza el VHDL con \clase{HdlAnalyzer} y lee las anotaciones con
@@ -1021,7 +1287,7 @@ fabricantes aparecen como «Suite del fabricante (opcional)».
   \item Si hay entidad, llama a \metodo{Mapper.map} (\lin{Mapper.java}{110}). Dentro,
     \metodo{run} (\lin{Mapper.java}{126}) recorre los puertos: anotación entera, anotaciones
     por bits o convención; después comprueba los pines compartidos.
-  \item Solo si no hay ningún error (\lin{MapCommand.java}{104}) imprime la tabla (bit,
+  \item Solo si no hay ningún error (\lin{MapCommand.java}{57}) imprime la tabla (bit,
     dirección, recurso, pin, estándar, confianza, origen) y los relojes usados con su
     frecuencia y su cita. Con errores no la imprime, para no mostrar como válida una
     conexión que no lo es.
@@ -1044,6 +1310,42 @@ fabricantes aparecen como «Suite del fabricante (opcional)».
     no elige: «Instala la tuya con: \texttt{ufbr boards install <id>}».
 \end{enumerate}
 
+\subsection{\texttt{ufbr build <top.vhd> --board <id>}}
+
+\begin{enumerate}
+  \item \metodo{BuildCommand.run} (\lin{BuildCommand.java}{54}) valida los argumentos
+    (\texttt{--busdev} y \texttt{--cable} solo con \texttt{--program}; un \texttt{--backend}
+    que no existe es error de uso) y carga el diseño con \metodo{DesignLoader.load}, igual que
+    \texttt{map}. Si el análisis o el mapeo tienen errores, los enseña y no planifica nada.
+  \item Elige el backend: el pedido, si sirve para la tarjeta, o \metodo{Backends.choose}
+    (\lin{BuildCommand.java}{99}). El directorio de compilación es \texttt{-o} o
+    \archivo{<carpeta del VHDL>/build/<tarjeta>} (\metodo{defaultOutDir},
+    \lin{BuildCommand.java}{151}).
+  \item Pide el plan e imprime la tarjeta, la entidad, el backend, el directorio, los
+    archivos, cada paso con su orden lista para copiar en una terminal (\metodo{shell},
+    \lin{BuildCommand.java}{318}) y el bitstream (\metodo{printPlan},
+    \lin{BuildCommand.java}{156}). Con \texttt{--dry-run} añade el contenido de los archivos
+    generados (no el de la copia del VHDL) y termina sin escribir nada.
+  \item Si el plan tiene errores, termina con~1. Si no, \metodo{execute}
+    (\lin{BuildCommand.java}{189}) llama a \clase{BuildRunner} e imprime
+    \texttt{[1/4] Síntesis (GHDL + yosys)... $\checkmark$ 2,4 s} por paso.
+  \item Si un paso falla, enseña lo que \clase{LogDiagnostics} saca de su log
+    (\lin{BuildCommand.java}{212}), o el final del log, y los fallos conocidos del backend.
+  \item Si todo va bien, lee el informe (\lin{BuildCommand.java}{227}) e imprime los tiempos
+    de cada reloj y la ocupación. Un reloj que no cumple hace que termine con~1, salvo con
+    \texttt{--allow-timing-fail}; el bitstream queda igualmente.
+  \item Con \texttt{--program} y solo si todo lo anterior terminó bien, pasa a
+    \clase{Programmer} (\lin{BuildCommand.java}{147}).
+\end{enumerate}
+
+\subsection{\texttt{ufbr program <bit> --board <id>}}
+
+\metodo{ProgramCommand.run} (\lin{ProgramCommand.java}{32}) busca la tarjeta con
+\metodo{DesignLoader.board} (sin VHDL) y llama a \metodo{Programmer.program}. Lo que hace
+este, paso a paso, está en la sección~\ref{sec:compilacion}. Imprime la orden de
+\texttt{--detect}, la cadena JTAG con la posición elegida y la orden de carga. Con
+\texttt{--dry-run} hace todas las comprobaciones, incluida la lectura de la cadena, y no carga.
+
 \subsection{\texttt{ufbr boards search} e \texttt{install}}
 
 \metodo{search} (\lin{BoardsCommand.java}{110}) obtiene el catálogo (lo descarga si no
@@ -1060,9 +1362,9 @@ mantenida) y, al final, el espacio ocupado y la fecha del catálogo.
 \subsection{\clase{UfbrCli} y \clase{Args}}
 \begin{ficha}
 Rol & Punto de entrada del CLI. Decide el comando, define los códigos de salida y la ayuda. \\
-Estado & \texttt{out}, \texttt{err}, \texttt{ToolInventory}, la fábrica de \clase{BoardRepository}, la de \clase{HdlAnalyzer} (con o sin GHDL) y la de \clase{BoardService} (con o sin conexión), todo inyectable para las pruebas. \\
+Estado & \texttt{out}, \texttt{err}, \texttt{ToolInventory}, la fábrica de \clase{BoardRepository}, la de \clase{HdlAnalyzer} (con o sin GHDL), la de \clase{BoardService} (con o sin conexión), los \clase{Backends} y el \clase{Hardware}, todo inyectable para las pruebas (\metodo{withBackends}, \metodo{withHardware}). \\
 Métodos & \metodo{run(String[])}, \metodo{doctor}, \metodo{usage}, \metodo{printHelp}. \\
-Salida & 0 bien, 1 fallo, 2 error de uso, 3 no implementado. \\
+Salida & 0 bien, 1 fallo, 2 error de uso, 3 no implementado (hoy solo los formatos pendientes de \texttt{import}). \\
 \clase{Args} & \metodo{parse} (\lin{Args.java}{35}): posicionales, \texttt{--op valor}, \texttt{--op=valor} y banderas. Rechaza opciones desconocidas o repetidas. \\
 \end{ficha}
 
@@ -1074,7 +1376,7 @@ Comunica & \clase{BoardRepository}, \clase{BoardService}, \clase{Importers}, \cl
 
 \subsection{\clase{PortsCommand} y \clase{MapCommand}}
 \begin{ficha}
-Rol & Subcomandos \texttt{ports} y \texttt{map}. Solo leen el archivo, encadenan \clase{HdlAnalyzer}, \clase{Annotation} y \clase{Mapper}, e imprimen. \\
+Rol & Subcomandos \texttt{ports} y \texttt{map}. \texttt{map} carga el diseño con \clase{DesignLoader} e imprime la tabla. \\
 Opciones & \texttt{--no-ghdl} en los dos; \texttt{--board}/\texttt{-b}, \texttt{--boards-dir} y \texttt{--allow-unverified} en \texttt{map}. \\
 \end{ficha}
 
@@ -1144,6 +1446,45 @@ Límites & No ejecuta Python. Un part que sale de un \texttt{if} o de una funci�
 \clase{BoardService} & Fachada para el CLI y la GUI: \metodo{repository}, \metodo{catalog}, \metodo{refreshCatalog}, \metodo{remoteCandidates}, \metodo{install}, \metodo{use}. \\
 \end{ficha}
 
+\subsection{\clase{BuildCommand}, \clase{ProgramCommand}, \clase{DesignLoader}, \clase{Programmer} y \clase{Hardware}}
+\begin{ficha}
+\clase{DesignLoader} & Lo común a \texttt{map}, \texttt{build} y \texttt{program}: \metodo{board(id, opciones)} encuentra, instala si hace falta y marca como usada la tarjeta; \metodo{load} añade el análisis del VHDL, las anotaciones y el mapeo. Devuelve vacío tras explicar el error en \texttt{err}. \\
+\clase{BuildCommand} & Elige el backend, imprime el plan, ejecuta, enseña el informe y decide qué es grave (\metodo{timingProblems}). Opciones: \texttt{--board}, \texttt{--backend}, \texttt{-o}, \texttt{--dry-run}, \texttt{--allow-unverified}, \texttt{--allow-timing-fail}, \texttt{--no-ghdl}, \texttt{--offline}, \texttt{--program} con \texttt{--busdev} y \texttt{--cable}. \\
+\clase{ProgramCommand} & \texttt{ufbr program}: busca la tarjeta y llama a \clase{Programmer}. \\
+\clase{Programmer} & Las comprobaciones y la carga (sección~\ref{sec:compilacion}). Es el único que llama a \metodo{OpenFpgaLoader.program}. \\
+\clase{Hardware} & Registro con tres \texttt{Supplier}: USB, openFPGALoader y \clase{KnownProbes}. \metodo{standard()} usa los reales. \\
+\end{ficha}
+
+\subsection{\clase{Backend}, \clase{Backends}, \clase{BuildRequest}, \clase{BuildPlan} y \clase{BuildRunner}}
+\begin{ficha}
+Rol & El contrato de compilación y su ejecución (sección~\ref{sec:compilacion}). \\
+\clase{BuildRequest} & Tarjeta, \clase{TopLevel}, \clase{Mapping}, ruta y texto del VHDL, directorio de compilación y \texttt{allowUnverified}. \\
+\clase{BuildPlan} & Registro inmutable; \metodo{ok}, \metodo{bitstreamPath}, \metodo{sourceCopies}. \clase{Step} tiene un constructor sin variables de entorno. \\
+\clase{BuildRunner} & Sin estado: \metodo{writeFiles}, \metodo{run(plan, listener)}, \metodo{tail(log, n)}. El \clase{Listener} recibe el inicio y el final de cada paso, para el CLI y, en el futuro, la GUI. \\
+\end{ficha}
+
+\subsection{\clase{XdcWriter}, \clase{XilinxPart}, \clase{Sources}, \clase{OpenXc7Backend}, \clase{OpenXc7Package} y \clase{VivadoBackend}}
+\begin{ficha}
+\clase{XdcWriter} & \metodo{write(tarjeta, mapeo, backend, nombre del puerto)} \flecha{} texto, número de pines y de relojes, y avisos. El nombre del puerto es una función por si una herramienta los cambiara. \\
+\clase{XilinxPart} & Part de Xilinx desde dispositivo, encapsulado y velocidad; exige que sean confiables. \\
+\clase{OpenXc7Package} & Raíz del paquete, versión (\texttt{release-tag}), repositorio (de \archivo{BUILD-INFO.json}), \metodo{part}, \metodo{chipdb}, \metodo{prjxrayDb}, \metodo{assetUrl}. \\
+\clase{OpenXc7Backend} & Recibe el localizador de herramientas y un \texttt{Supplier} del paquete, para las pruebas. \\
+\clase{VivadoBackend} & Solo el localizador. Sin \metodo{report} propio: sin logs reales de Vivado no se puede escribir su lector. \\
+\end{ficha}
+
+\subsection{\clase{BuildReport}, \clase{NextpnrReport} y \clase{LogDiagnostics}}
+\begin{ficha}
+\clase{BuildReport} & \metodo{unavailable(avisos)}, \metodo{meetsTiming}; \clase{ClockTiming.constrained}, \metodo{meets} (sin restricción cuenta como que cumple); \clase{Usage.percent}. \\
+\clase{NextpnrReport} & El formato es el mismo en todas las arquitecturas de nextpnr; cada backend pasa sus \clase{Cell} (celda, etiqueta, si se muestra siempre, si con total). Si el informe no se puede leer, el resultado es \texttt{available = false} con un aviso. \\
+\clase{LogDiagnostics} & \metodo{read(log, paso, copias, soloErrores)}, \metodo{ofPlan}; como máximo 30 problemas, sin repetidos. \\
+\end{ficha}
+
+\subsection{\clase{XilinxBitstream} y lo nuevo de \clase{OpenFpgaLoader}}
+\begin{ficha}
+Cabecera & \clase{XilinxBitstream} lee la cabecera de un \texttt{.bit}: preámbulo fijo de 13 bytes y campos \texttt{a} a \texttt{d} (diseño, part, fecha, hora), cada uno con longitud de 2 bytes y terminado en \texttt{\textbackslash 0}. Vacío si el archivo no la tiene. \\
+\clase{OpenFpgaLoader} & \metodo{program} (\lin{OpenFpgaLoader.java}{149}) con 300~s de límite y \clase{ProgramResult} (\texttt{ok}, \texttt{done}, orden, salida; \metodo{loaded}); \metodo{programCommand} (\lin{OpenFpgaLoader.java}{161}) da la orden para mostrarla o ejecutarla. \\
+\end{ficha}
+
 \subsection{\clase{UsbScanner}, \clase{OpenFpgaLoader}, \clase{BoardRecognizer}, \clase{KnownProbes} y \clase{DetectCommand}}
 \begin{ficha}
 Rol & Detección (sección~\ref{sec:catalogo}). Ninguna escribe en la consola salvo \clase{DetectCommand}. \\
@@ -1181,12 +1522,13 @@ Entrada & El código y el nombre del archivo para los mensajes. GHDL llega como 
 \begin{ficha}
 \clase{Annotation} & Registro (puerto o \texttt{null}, índice o \texttt{null}, recurso, línea) y su lector. Los errores de sintaxis se devuelven aparte y no detienen la lectura del resto. \\
 \clase{Mapper} & Un objeto por llamada a \metodo{map}: guarda la tarjeta, las opciones, las asignaciones y los problemas. Los destinos se representan con una interfaz sellada (\clase{ClockTarget}, \clase{ResourceTarget}, \clase{PinTarget}), así que el \texttt{switch} sobre ellos es exhaustivo. \\
-\clase{Mapping} & Resultado inmutable: \metodo{assignments}, \metodo{problems}, \metodo{unverified}, \metodo{ok}, \metodo{clocks}. Es la entrada del backend del hito~4. \\
+\clase{Mapping} & Resultado inmutable: \metodo{assignments}, \metodo{problems}, \metodo{unverified}, \metodo{ok}, \metodo{clocks}. Es la entrada de los backends (\clase{XdcWriter}) y de \clase{NextpnrReport}, que necesita saber qué relojes restringió UFBR. \\
 \end{ficha}
 
-\subsection{\clase{ExternalTool}, \clase{ToolInventory}, \clase{Executables}, \clase{ProcessRunner}}
+\subsection{\clase{ExternalTool}, \clase{ToolInventory}, \clase{ToolLocator}, \clase{Executables}, \clase{ProcessRunner}}
 \begin{ficha}
-\clase{ExternalTool} & Catálogo neutral: ejecutable, función (\texttt{HDL\_FRONTEND}, \texttt{SYNTHESIS}, \texttt{PLACE\_AND\_ROUTE}, \texttt{BITSTREAM}, \texttt{PROGRAMMER}, \texttt{VENDOR\_SUITE}), argumentos de versión y descripción. \\
+\clase{ExternalTool} & Catálogo neutral: ejecutable, función (\texttt{HDL\_FRONTEND}, \texttt{SYNTHESIS}, \texttt{PLACE\_AND\_ROUTE}, \texttt{BITSTREAM}, \texttt{PROGRAMMER}, \texttt{VENDOR\_SUITE}), argumentos de versión y descripción. Desde el hito~4 incluye \texttt{fasm2frames} y \texttt{xc7frames2bit}. \\
+\clase{ToolLocator} & \clase{Executables} más los directorios de reserva (sección~\ref{sec:compilacion}). \metodo{apioHome}: \texttt{APIO\_HOME} o \archivo{\textasciitilde/.apio}. \\
 \clase{Executables} & \metodo{find} (\lin{Executables.java}{31}): \texttt{-D<nombre>.path}, la variable \texttt{<NOMBRE>} (guiones como \texttt{\_}) y luego el \texttt{PATH}. \\
 \clase{ProcessRunner} & \metodo{run} (\lin{ProcessRunner.java}{42}): mezcla stdout y stderr, guarda como máximo 200\,000 caracteres, impone un tiempo límite y mata a los procesos hijos. Salió de \clase{GhdlRunner}, que ahora lo usa (\lin{GhdlRunner.java}{208}). \\
 \end{ficha}
@@ -1205,6 +1547,12 @@ GHDL=/opt/ghdl/bin/ghdl ./ufbr doctor
 ./ufbr map top.vhd --board pynq-z2  # --allow-unverified para aceptar datos no confiables
 UFBR_DATA=/tmp/prueba ./ufbr boards search arty   # otro directorio de datos (sin tocar el real)
 ./ufbr detect --busdev 3:5 --cable digilent --offline   # sin consultar internet
+./ufbr build top.vhd -b digilent-pynq-z1 --dry-run      # el plan, sin escribir ni ejecutar nada
+./ufbr build top.vhd -b digilent-pynq-z1 -o /tmp/b      # otro directorio de compilación
+./ufbr build top.vhd -b pynq-z2 --backend vivado        # elegir el backend
+./ufbr program build/digilent-pynq-z1/top.bit -b digilent-pynq-z1 --dry-run
+UFBR_TOOL_DIRS=/opt/otra/bin ./ufbr doctor              # más directorios donde buscar herramientas
+OPENXC7_HOME=/opt/openxc7 ./ufbr build ...              # otro paquete de openXC7
 \end{lstlisting}
 
 \subsection*{El flujo libre en esta máquina}
@@ -1225,9 +1573,13 @@ Paquete & Contiene \\
 \end{center}
 
 \begin{lstlisting}
-source ~/opt/fpga-libre.sh   # añade las herramientas al FINAL del PATH
+source ~/opt/fpga-libre.sh   # añade las herramientas al FINAL del PATH (para usarlas a mano)
 ./ufbr doctor                # todo ✔ salvo las suites de fabricante
 \end{lstlisting}
+
+UFBR no necesita el \texttt{source}: \clase{ToolLocator} busca en los paquetes de apio si una
+herramienta no está en el \texttt{PATH}. Desde el hito~4, \texttt{doctor} lo encuentra todo
+aunque el \texttt{PATH} solo tenga \archivo{/usr/bin} y \archivo{/bin}.
 
 \begin{nota}[Dos GHDL]
 \archivo{fpga-libre.sh} añade las herramientas al final del \texttt{PATH} para que
@@ -1248,7 +1600,8 @@ Dependencias (todas en Maven Central): \texttt{jackson-dataformat-yaml} 2.18.3,
 Jackson~3), \texttt{slf4j-nop} 2.0.17 (para que el validador no imprima avisos de
 registro) y \texttt{junit-jupiter} 5.14.3 para las pruebas. La descarga usa
 \texttt{java.net.http}, que viene con Java: el catálogo no añadió ninguna dependencia. El jar
-con dependencias pesa 3,9~MB (antes del catálogo, 3,8~MB).
+con dependencias pesa 4,02~MB (antes de los hitos~4 a~6, 3,94~MB); tampoco ellos añadieron
+dependencias.
 
 \begin{nota}[Las pruebas no tocan los datos del usuario]
 El \archivo{pom.xml} pone \texttt{ufbr.data} en \archivo{target/ufbr-test-data}
@@ -1348,23 +1701,44 @@ nueva no debe elegir nunca entre varios candidatos: si hay más de uno, tiene qu
 error que pide anotar. Añade un caso a \clase{MapperTest}, con la PYNQ-Z2 o con una
 tarjeta sintética (\metodo{board(...)} en la propia prueba).
 
-\subsection{Compilar a mano para la PYNQ-Z2 con el flujo libre}
-Hasta que llegue el backend del hito~4, esta secuencia (comprobada con un blinky y con un
-diseño de 12 bits) genera el bitstream. El XDC se escribe con los pines que da
-\texttt{ufbr map}:
-
+\subsection{Compilar y cargar en una tarjeta}
 \begin{lstlisting}
-source ~/opt/fpga-libre.sh
-X=~/.apio/packages/openxc7; DB=$X/share/nextpnr/external/prjxray-db/zynq7
-yosys -m ghdl -p "ghdl --std=08 top.vhd -e top; synth_xilinx -arch xc7 -flatten -top top; write_json top.json"
-nextpnr-xilinx --chipdb $X/chipdb/xc7z020clg400.bin --xdc top.xdc --json top.json --fasm top.fasm
-fasm2frames --part xc7z020clg400-1 --db-root $DB top.fasm > top.frames
-xc7frames2bit --part_file $DB/xc7z020clg400-1/part.yaml --part_name xc7z020clg400-1 \
-    --frm_file top.frames --output_file top.bit
+./ufbr map top.vhd -b digilent-pynq-z1                  # comprobar antes a qué pin va cada bit
+./ufbr build top.vhd -b digilent-pynq-z1 --dry-run      # qué se escribiría y ejecutaría
+./ufbr build top.vhd -b digilent-pynq-z1 --program      # compilar y cargar
 \end{lstlisting}
+Para repetir un paso a mano (para depurar una herramienta), \texttt{--dry-run} da cada orden
+lista para copiar, que se ejecuta dentro de \archivo{build/<tarjeta>/}. La chipdb del chip
+hay que tenerla en el disco: si falta, el error dice de dónde bajarla (o un
+\texttt{apio build} con una tarjeta de ese chip la descarga).
 
-La chipdb hay que descargarla antes una vez (un \texttt{apio build} de cualquier proyecto
-con \texttt{board = pynq-z2} lo hace).
+\subsection{Agregar un backend}
+\begin{enumerate}
+  \item Implementa \clase{Backend} en \archivo{ufbr/backend/}: \metodo{id},
+    \metodo{description}, \metodo{unsupported}, \metodo{requiredTools} y \metodo{plan}.
+  \item En \metodo{plan}, genera las restricciones en el formato de la herramienta a partir
+    del \clase{Mapping}: para XDC ya está \clase{XdcWriter}; para PCF (iCE40), LPF (ECP5) o
+    CST (Gowin), escribe un \clase{XxxWriter} análogo, con la cita de cada pin en un
+    comentario y un reloj por cada \clase{Assignment} con \metodo{clock()}.
+  \item Copia el VHDL con \metodo{Sources.safeName} y usa rutas relativas. Resuelve cada
+    programa con el localizador recibido; si falta, añade un error al plan y deja el nombre a
+    secas.
+  \item Si la herramienta escribe un informe, sobrescribe \metodo{report}: con nextpnr basta
+    \metodo{NextpnrReport.read} con las celdas de la arquitectura. Si conoces un fallo de la
+    herramienta, sobrescribe \metodo{knownIssues}.
+  \item Regístralo en \metodo{Backends.standard}, después de los libres si es de fabricante,
+    y añade sus programas a \clase{ExternalTool.CATALOG}.
+  \item Prueba el plan con herramientas falsas (\texttt{/fake/bin/...}) y, si hace falta, un
+    paquete falso en un \texttt{@TempDir}, como \metodo{BackendTest.openxc7PlanCompleto}.
+    Después, una compilación real y, si se puede, una tarjeta.
+\end{enumerate}
+
+\subsection{Probar \texttt{build} o \texttt{program} sin herramientas ni tarjeta}
+\clase{UfbrCliTest} usa un backend cuyos pasos son \texttt{/bin/sh -c ...}
+(\clase{ShellBackend}), que también puede devolver un informe hecho a mano.
+\clase{ProgramCommandTest} usa un openFPGALoader falso: da las listas reales de la v1.1.1, la
+cadena JTAG de un archivo y, al cargar, apunta sus argumentos e imprime la línea de DONE que se
+le diga. Los nodos USB son archivos de un \texttt{@TempDir} (\texttt{-Dufbr.usb.devroot}).
 
 \subsection{Cambiar el formato del YAML}
 Si el cambio es compatible (un campo opcional nuevo), modifica el esquema y el registro.
@@ -1375,25 +1749,27 @@ YAML de \archivo{boards/}.
 \section{Pruebas}
 \label{sec:pruebas}
 
-\texttt{mvn package} ejecuta 156 pruebas en unos 10~s. Ninguna necesita Vivado, internet
-ni una tarjeta conectada. \clase{GhdlRunnerTest} y tres de \clase{HdlAnalyzerTest} se omiten
+\texttt{mvn package} ejecuta 192 pruebas en unos 7~s. Ninguna necesita Vivado, internet,
+el flujo libre ni una tarjeta conectada. \clase{GhdlRunnerTest} y tres de \clase{HdlAnalyzerTest} se omiten
 si no hay GHDL.
 
-\begin{center}
-\begin{tabularx}{\textwidth}{@{}lrX@{}}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.9cm}r>{\raggedright\arraybackslash}p{10cm}@{}}
 \toprule
 Clase & N.º & Qué comprueba \\
 \midrule
+\endhead
 \clase{BoardLoaderTest} & 15 & Esquema y reglas sobre una tarjeta mínima: falta de fuente, \texttt{unknown} con valor, pin sin estándar, campos extra, índices, ids repetidos, estándares en conflicto, línea del error \\
 \clase{SourceCitationsTest} & 9 & Pin o estándar que no está en la línea citada, subcadenas, frecuencia contra el periodo, SHA-256, archivo no declarado, línea inexistente, cita no comprobable \\
 \clase{XdcImporterTest} & 12 & XDC oficial de PYNQ-Z2 (reloj, LEDs, RGB, choque \texttt{a}/\texttt{a[]}); Basys~3 (formato sin llaves, notas de varias líneas); fixture con \texttt{<???>} (cada marca da \texttt{unknown} y un aviso con su línea); CRLF; stubs \\
 \clase{LitexImporterTest} & 10 & PYNQ-Z2 y Basys~3 de LiteX pin a pin contra los XDC oficiales; variantes del Arty (diccionario) y de la ULX3S (\texttt{assert} y concatenación); iCE40 y Gowin; conectores, \texttt{Inverted}, \texttt{\_n} y estándares en conflicto; \clase{PartSplit}; el lector de Python \\
 \clase{BoardServiceTest} & 6 & Catálogo con una sola descarga y guardado; candidatas sin las instaladas; instalar, usar y limpiar con \texttt{keep}; huella que no coincide; sin conexión; ids de variantes \\
 \clase{BoardsCatalogCommandTest} & 2 & \texttt{boards search/install/list/unkeep/prune/remove}; \texttt{map} que descarga la tarjeta y borra la anterior \\
-\clase{HwTest}, \clase{DetectCommandTest} & 16 & Lectura de \texttt{/sys}, catálogos y cadena de openFPGALoader~1.1.1, reconocimiento, permisos; \texttt{detect} que descarga la única candidata de internet \\
+\clase{HwTest}, \clase{DetectCommandTest} & 18 & Lectura de \texttt{/sys}, catálogos y cadena de openFPGALoader~1.1.1, reconocimiento, permisos; \texttt{detect} que descarga la única candidata de internet; cabecera de un \texttt{.bit}, DONE y orden de carga \\
+\clase{BackendTest} & 18 & XDC con pines, reloj y citas; periodos; part de Xilinx con datos no confiables; plan completo de openxc7 (órdenes exactas, semilla de \texttt{fasm2frames}, nota de Zynq); qué falta (chipdb con su URL, herramientas, paquete); part no publicado o no admitido; solo serie~7; nombres sin espacios; Tcl de Vivado; elección de backend; \clase{BuildRunner} (directorio, entorno, paso que falla, bitstream viejo borrado, programa inexistente); errores de GHDL con la ruta original; \texttt{report.json}; fallo conocido de \texttt{fasm2frames} \\
+\clase{ProgramCommandTest} & 11 & Carga con el adaptador recordado y \texttt{--index-chain 1}; \texttt{--dry-run}; bitstream de otro chip o de otro encapsulado; cadena sin el chip; adaptador recordado como otra tarjeta; cable que hay que elegir; varios adaptadores o ninguno; DONE bajo; sin permiso; \texttt{build --program} que carga solo si compila \\
 \clase{FpgaConnectionsDialogTest} & 2 & Textos de ayuda de la ventana \\
 \clase{PynqZ2BoardTest} & 6 & Tarjeta real: sin avisos, datos principales, polaridad no inventada, cruce con \texttt{part0\_pins.xml}, golden contra el importador, copia del jar \\
-\clase{UfbrCliTest} & 22 & Ayuda, versión, códigos de salida, \texttt{doctor} con un localizador falso, \texttt{boards}, \texttt{check} de un YAML manipulado, \texttt{import}, \texttt{ports} y \texttt{map} (tabla, error sin tabla parcial, \texttt{--allow-unverified}, errores de uso) \\
+\clase{UfbrCliTest} & 27 & Ayuda, versión, códigos de salida, \texttt{doctor} con un localizador falso, \texttt{boards}, \texttt{check} de un YAML manipulado, \texttt{import}, \texttt{ports}, \texttt{map} (tabla, error sin tabla parcial, \texttt{--allow-unverified}, errores de uso) y \texttt{build} (\texttt{--dry-run} sin escribir nada, ejecución, errores del log o su final, tiempos que no se cumplen con y sin \texttt{--allow-timing-fail}, mapeo con errores, errores de uso) \\
 \clase{MapperTest} & 20 & Convenciones y alias sobre la PYNQ-Z2, vectores ascendentes y parciales, anotaciones enteras y por bits, errores de anotación, salida sobre un botón, índices y anchos que no encajan, Pmod~A contra Raspberry Pi, HDMI Tx con y sin \texttt{--allow-unverified}, ambigüedades y dirección \texttt{inferred} con tarjetas sintéticas \\
 \clase{HdlAnalyzerTest} & 11 & Puertos y bits de un blinky, \texttt{buffer}, tipos que no van a pines, genérico sin valor, errores dentro y fuera de la entidad, varias entidades; con GHDL: código correcto, error con su línea y columna, puerto con el rango de otro \\
 \clase{VhdlParserRangeTest} & 10 & Rangos con genéricos, constantes y atributos, \texttt{to}/\texttt{downto}, tipos con prefijo, genérico sin valor, constante de paquete, rango nulo, que \texttt{bus} y \texttt{messages} no cambien para la GUI, genéricos de VHDL-2008 \\
@@ -1402,8 +1778,7 @@ Clase & N.º & Qué comprueba \\
 \clase{ExecutablesTest}, \clase{ProcessRunnerTest} & 7 & Búsqueda por prioridad, tiempo límite, truncado de la salida \\
 \clase{GhdlRunnerTest} & 3 & El refactor no cambió el comportamiento de GHDL en la GUI \\
 \bottomrule
-\end{tabularx}
-\end{center}
+\end{longtable}
 
 \begin{nota}[El fixture del curso]
 \archivo{src/test/resources/ufbr/xdc/pynq\_c\_sintetico.xdc} es \textbf{sintético}: imita
@@ -1457,6 +1832,25 @@ hay que añadirlo como segundo fixture.
     tarjetas. Se hace una vez y, en la GUI, en segundo plano.
   \item \textbf{Aviso de descarga en la GUI}: al recordar una tarjeta de internet se rehace
     la lista y el texto «Descargando...» desaparece de la ventana.
+  \item \textbf{\texttt{program} no se ha probado en una tarjeta}: solo con un openFPGALoader
+    falso y, con la PYNQ-Z1 desconectada, los rechazos (sin tarjeta, bitstream de otro chip).
+    El bitstream que genera \texttt{build} sí se cargó a mano y funcionó.
+  \item \textbf{\texttt{fasm2frames} de openXC7}: con la semilla fija es reproducible, pero un
+    diseño concreto puede seguir dando \texttt{KeyError} (sección~\ref{sec:compilacion}), y no
+    se sabe qué bit «glue» es el correcto cuando hay dos candidatos.
+  \item \textbf{Backend de Vivado sin probar} y sin lector de informes.
+  \item \textbf{Un solo archivo VHDL}: \texttt{build} compila solo el de la entidad superior.
+  \item \textbf{La chipdb no se descarga sola}: el error da la URL, pero hay que bajarla a mano
+    (o con apio).
+  \item \textbf{Errores de GHDL en inglés}: salen tal cual, con la ruta y la línea traducidas.
+  \item \textbf{Ruta crítica}: \texttt{critical\_paths} sale vacío en el \archivo{report.json}
+    de nextpnr-xilinx, así que no se dice \emph{dónde} está la lógica lenta.
+  \item \textbf{Limpieza y tarjeta recordada}: nombrar otra tarjeta en \texttt{map},
+    \texttt{build} o \texttt{program} desinstala la descargada que estaba en uso, aunque esté
+    recordada para un adaptador; se vuelve a descargar al usarla.
+  \item \textbf{\texttt{detect} por CLI no recuerda}: solo la GUI guarda en
+    \archivo{probes.json}. Sin recordar, un FT2232 obliga a pasar \texttt{--cable}.
+  \item \textbf{Solo SRAM}: no se ofrece escribir la flash.
 \end{itemize}
 
 \end{document}

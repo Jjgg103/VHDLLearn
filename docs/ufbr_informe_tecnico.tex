@@ -63,9 +63,9 @@
 \title{\textbf{UFBR}\\[4pt]
   \large Universal FPGA Board Recognition\\[4pt]
   \large Informe técnico: fundamentos, decisiones, fuentes de datos,
-  verificación y rendimiento de los hitos 0 a 3, la detección y el catálogo de tarjetas}
-\author{Proyecto VHDLLearn --- rama \texttt{ufbr-v0.1}, hasta el commit \texttt{c42dd70}}
-\date{9 a 11 de noviembre de 2026}
+  verificación y rendimiento de los hitos 0 a 6, la detección y el catálogo de tarjetas}
+\author{Proyecto VHDLLearn --- rama \texttt{ufbr-v0.1}, hasta el commit \texttt{a4501f5}}
+\date{9 a 12 de noviembre de 2026}
 
 \begin{document}
 \maketitle
@@ -89,8 +89,13 @@ PYNQ-Z2 a partir de VHDL. El 11 de noviembre el objetivo se precisó: reconocer
 \emph{cualquier} tarjeta sin que el usuario sepa cuál es, con un programa ligero. Para eso
 UFBR descarga bajo demanda las tarjetas del catálogo de LiteX-boards (261 instalables), que
 lee sin ejecutar Python, y borra las que dejan de usarse. Se probó por primera vez con una
-tarjeta real, una PYNQ-Z1. Termina con la verificación (156 pruebas), el rendimiento medido,
-las limitaciones y los próximos pasos.
+tarjeta real, una PYNQ-Z1. El 12 de noviembre un bitstream del flujo libre se cargó en ella y
+funcionó, y los hitos~4 a~6 llevaron ese flujo a UFBR: \texttt{ufbr build} genera las
+restricciones y compila hasta el mismo bitstream, comprueba los tiempos de cada reloj y explica
+los errores con la línea del VHDL; \texttt{ufbr program} lo carga tras comprobar que bitstream,
+adaptador y chip son los de la tarjeta. Por el camino apareció un fallo no determinista en una
+herramienta de openXC7. Termina con la verificación (192 pruebas), el rendimiento medido, las
+limitaciones y los próximos pasos.
 \end{abstract}
 
 \tableofcontents
@@ -180,6 +185,36 @@ llena sola», y para las demás, al menos reconocer el chip. El USB da alguna pi
 mismo adaptador: la PYNQ-Z1 se presenta como «Digilent Adept USB Device», igual que otras
 tarjetas de Digilent con el mismo chip.
 
+\subsection{Tiempos: cuánto puede ir de rápido un diseño}
+\label{sec:fundamentos-tiempos}
+
+Entre dos biestables que usan el mismo reloj, la señal tiene que atravesar la lógica y los
+cables antes del siguiente flanco. El camino más lento fija la frecuencia máxima
+($f_{\max}$) del diseño. Si el reloj de la tarjeta va más rápido (125~MHz en la PYNQ, un
+periodo de 8~ns), el biestable puede capturar un valor a medio cambiar: el diseño falla de
+forma intermitente, y nada lo avisa en la placa.
+
+La herramienta de rutado solo puede comprobarlo si sabe a qué frecuencia va el reloj: eso es
+el \texttt{create\_clock} del XDC. Por eso UFBR escribe uno por cada reloj de la tarjeta que
+usa el diseño, con la frecuencia citada de la tarjeta, y después compara la $f_{\max}$
+alcanzada con la pedida. Un reloj que \emph{sale de la lógica} (un bit de un contador usado
+como reloj) no tiene frecuencia conocida y su desfase con el reloj principal no se controla;
+es un error típico al aprender. En una FPGA se usa un solo reloj y una señal de habilitación
+que vale~1 un ciclo de cada $N$.
+
+\subsection{Cargar la FPGA: SRAM, cadena JTAG y DONE}
+
+La configuración de una FPGA de Xilinx vive en memoria SRAM: se carga por JTAG y se pierde
+al apagar. Para que sea persistente hay que escribir una flash (o, en un Zynq, arrancar desde
+la tarjeta SD con el procesador). UFBR solo carga la SRAM: no cambia nada de forma permanente
+y basta apagar para volver al estado anterior.
+
+En JTAG los chips forman una \emph{cadena}: en un Zynq hay dos, el procesador ARM (posición~0)
+y la FPGA (posición~1). Hay que cargar el bitstream en la posición correcta. Al terminar, la
+FPGA sube su pin \textbf{DONE} si la configuración fue válida; openFPGALoader lo lee y lo
+imprime. La cabecera de un \texttt{.bit} de Xilinx dice para qué \emph{part} se generó, lo que
+permite rechazar un bitstream de otro chip antes de cargarlo.
+
 \subsection{LiteX-boards}
 
 LiteX es un entorno para construir sistemas en FPGA, y LiteX-boards
@@ -210,8 +245,8 @@ varias familias; IceStorm y Trellis generan bitstreams de Lattice iCE40 y ECP5; 
 openFPGALoader programa chips de muchos fabricantes por JTAG. Para Lattice iCE40 y ECP5 la
 cadena es madura. Para Xilinx serie~7, que es la familia de PYNQ-Z2 y Basys~3, existe
 (openXC7, \texttt{nextpnr-xilinx}), pero es menos madura. El 10 de noviembre se comprobó
-que genera bitstreams del xc7z020 de la PYNQ-Z2 (§\ref{sec:verif-manual}); falta probarlos
-en una tarjeta.
+que genera bitstreams del xc7z020 (§\ref{sec:verif-manual}), y el 12 uno de ellos se cargó en
+una PYNQ-Z1 y funcionó.
 
 En el hito~0 se comprobó que el GHDL 6.0.0 instalado sintetiza VHDL a Verilog
 (\texttt{ghdl --synth --out=verilog}). Esa es la pieza que permite el flujo
@@ -375,6 +410,37 @@ ese estándar. Es una defensa directa contra los pines escritos de memoria.
   \item \textbf{No se elige entre candidatas}. Si el chip coincide con varias tarjetas,
     \texttt{detect} y la GUI las listan y no instalan ninguna. Solo con una única candidata
     \texttt{detect} la descarga sola.
+  \item \textbf{Un backend solo planifica} (hito~4). Decide qué archivos escribir y qué
+    programas ejecutar; un único ejecutor, común a todos, escribe y lanza. Así
+    \texttt{--dry-run} enseña exactamente lo que se haría, y los backends se prueban sin
+    herramientas. Los problemas de entorno (falta un programa o la chipdb) van en el plan: se
+    puede ver qué falta antes de instalar nada.
+  \item \textbf{Se usan las herramientas de apio sin tocar el \texttt{PATH}}. UFBR las busca
+    también en \archivo{\textasciitilde/.apio/packages}, así que no hace falta el
+    \texttt{source} ni se tapa el GHDL del sistema.
+  \item \textbf{El backend libre va primero}. Sin \texttt{--backend}, se usa el primero que
+    sirve y está instalado, con los libres delante. El de Vivado se escribió igualmente
+    (genera un Tcl de modo no proyecto) y el plan avisa de que no se ha probado.
+  \item \textbf{No cumplir tiempos es un error} (hito~5). El bitstream queda, pero
+    \texttt{build} termina con~1 y \texttt{build --program} no carga, salvo con
+    \texttt{--allow-timing-fail}. nextpnr termina bien aunque no se cumplan: si UFBR no lo
+    comprobara, nadie lo haría (§\ref{sec:fundamentos-tiempos}). Un reloj que sale de la
+    lógica es un aviso, con la alternativa.
+  \item \textbf{Errores en el archivo del usuario}. GHDL informa sobre la copia de
+    \archivo{src/}; UFBR traduce la ruta a la del archivo original, para poder abrirlo en la
+    línea. La falta de informe nunca se presenta como éxito: un backend que no lee los suyos lo
+    dice.
+  \item \textbf{Semilla fija en \texttt{fasm2frames}, sin reintentos}. Ante su fallo no
+    determinista (§\ref{sec:hallazgos-compilacion}) se fijó \texttt{PYTHONHASHSEED=0} para que
+    el resultado sea reproducible. No se reintenta con otras semillas hasta que funcione,
+    porque eso elegiría a ciegas qué bit añade la herramienta.
+  \item \textbf{Solo SRAM} (hito~6). \texttt{program} no escribe la flash: es reversible
+    apagando la tarjeta, y en un Zynq la configuración persistente va por la SD.
+  \item \textbf{Comprobar antes de cargar}: el part de la cabecera del bitstream (dispositivo
+    y encapsulado), el adaptador y la cadena JTAG leída en ese momento. Un adaptador recordado
+    como \emph{otra} tarjeta no se usa sin \texttt{--busdev}: la PYNQ-Z1 y la PYNQ-Z2 llevan el
+    mismo chip y la cadena no las distingue, pero los pines no son los mismos
+    (§\ref{sec:fundamentos-dano}).
 \end{enumerate}
 
 %======================================================================
@@ -485,6 +551,58 @@ ese estándar. Es una defensa directa contra los pines escritos de memoria.
     hitos nuevos: C (catálogo) y R (reconocimiento en dos pasos, chip y USB).
 \end{itemize}
 
+\subsection{Primer bitstream en una tarjeta (12 de noviembre)}
+
+Antes de escribir el backend se repitió el flujo a mano con la PYNQ-Z1: un diseño de prueba
+(LD0 parpadea a 1~Hz con el reloj de 125~MHz; LD1 y LD2 siguen a SW0 y SW1; LD3 se enciende con
+BTN0), con los pines de la tarjeta \texttt{digilent-pynq-z1} descargada de LiteX. Cumplió
+tiempos (151~MHz tras la colocación, 257 tras el rutado) y se cargó con
+\texttt{openFPGALoader -c digilent --index-chain 1}: \texttt{done 1}, y el usuario confirmó
+que los cuatro LED se comportaban como se esperaba. Es la primera prueba en hardware del
+mapeo, de los pines de LiteX y del flujo libre a la vez.
+
+\subsection{Hito 4: compilación}
+
+\begin{itemize}
+  \item \archivo{ufbr.backend}: \clase{Backend} (interfaz), \clase{BuildRequest},
+    \clase{BuildPlan} (archivos + pasos), \clase{BuildRunner} (escribe y ejecuta, un log por
+    paso) y \clase{Backends} (elección).
+  \item \clase{XdcWriter}: un \texttt{PACKAGE\_PIN} e \texttt{IOSTANDARD} por bit, con la cita
+    de cada pin en un comentario, y un \texttt{create\_clock} por reloj usado.
+  \item \clase{OpenXc7Backend}: \texttt{yosys -m ghdl} \flecha{} nextpnr-xilinx \flecha{}
+    \texttt{fasm2frames} \flecha{} \texttt{xc7frames2bit}, con la chipdb y la base de Project
+    X-Ray sacadas del índice del paquete de apio (\clase{OpenXc7Package}).
+  \item \clase{VivadoBackend}: Tcl de modo no proyecto, sin probar.
+  \item \texttt{ufbr build [--dry-run] [--backend] [-o]}; \clase{DesignLoader} reúne lo común
+    con \texttt{map}; \clase{ToolLocator} busca también en los paquetes de apio.
+\end{itemize}
+
+\subsection{Hito 5: informes}
+
+\begin{itemize}
+  \item \clase{BuildReport} y \clase{NextpnrReport}: frecuencia alcanzada de cada reloj contra
+    la pedida, y ocupación (LUT, biestables, CARRY4, BRAM, DSP, BUFG, pines), del
+    \archivo{report.json} de nextpnr.
+  \item \texttt{build} falla si un reloj de la tarjeta no cumple, salvo con
+    \texttt{--allow-timing-fail}, y avisa de los relojes que salen de la lógica.
+  \item \clase{LogDiagnostics}: errores de GHDL con la ruta del VHDL original y líneas
+    \texttt{ERROR:} de las herramientas; si no hay ninguna, el final del log.
+  \item \texttt{PYTHONHASHSEED=0} en \texttt{fasm2frames} y \texttt{Backend.knownIssues}, que
+    explica su fallo conocido.
+\end{itemize}
+
+\subsection{Hito 6: programación}
+
+\begin{itemize}
+  \item \clase{Programmer}: comprueba el bitstream (\clase{XilinxBitstream} lee su cabecera),
+    elige el adaptador y el cable, lee la cadena JTAG para encontrar el chip y su posición,
+    carga en SRAM (\texttt{OpenFpgaLoader.program}) y comprueba DONE.
+  \item \texttt{ufbr program <bit> --board <id> [--busdev] [--cable] [--dry-run]} y
+    \texttt{ufbr build ... --program}.
+  \item \clase{Hardware} agrupa el acceso al hardware para probarlo todo con un openFPGALoader
+    falso.
+\end{itemize}
+
 \subsection{Historial de commits}
 
 \begin{center}
@@ -502,13 +620,18 @@ ese estándar. Es una defensa directa contra los pines escritos de memoria.
 \commit{df68c29} & Ventana «Conexiones FPGA» en la GUI y \texttt{ufbr detect} \\
 \commit{3a143b9} & README: estado de UFBR y cómo retomar \\
 \commit{c42dd70} & Catálogo de tarjetas de LiteX-boards, descarga bajo demanda y limpieza \\
+\commit{902bfcf} & Guía técnica e informe técnico de UFBR: detección, catálogo y prueba con PYNQ-Z1 \\
+\commit{d80274e} & PENDIENTE: primer bitstream del flujo libre cargado en la PYNQ-Z1 \\
+\commit{276f641} & UFBR hito~4: \texttt{ufbr build} con backends \texttt{openxc7} y \texttt{vivado} \\
+\commit{e46cfa1} & UFBR hito~5: tiempos, ocupación y errores de las herramientas \\
+\commit{a4501f5} & UFBR hito~6: \texttt{ufbr program} y \texttt{build --program} \\
 \bottomrule
 \end{tabularx}
 \end{center}
 
-Todos están en la rama \texttt{ufbr-v0.1}, creada desde \texttt{main} (\commit{30ae3a5}).
-Hasta \commit{3a143b9} se publicaron en GitHub (\texttt{origin/ufbr-v0.1}) el 10 de
-noviembre; \commit{c42dd70} y la actualización de esta documentación son locales.
+Todos están en la rama \texttt{ufbr-v0.1}, creada desde \texttt{main} (\commit{30ae3a5}), y
+publicados en GitHub (\texttt{origin/ufbr-v0.1}); \commit{a4501f5}, el 12 de noviembre. Esta
+actualización de la documentación va en el commit siguiente.
 
 %======================================================================
 \section{Fuentes de datos y hallazgos}
@@ -664,40 +787,91 @@ Siglent SDS1104X-E y la PYNQ-Z2 de LiteX. Es el caso que el reconocimiento en do
 (hito~R) tiene que resolver.
 \end{hallazgo}
 
+\subsection{Hallazgos de la compilación y la programación}
+\label{sec:hallazgos-compilacion}
+
+\begin{hallazgo}[fasm2frames no es determinista]
+Con una división de 16 bits, el mismo archivo FASM daba unas veces bitstream y otras
+\texttt{KeyError: 'INT\_L\_X62Y156'}. Repitiéndolo con \texttt{PYTHONHASHSEED} fijo, el
+resultado dependía solo de la semilla: con 0 a~3 y 7 funcionaba siempre; con 4 a~6 fallaba
+siempre. La causa es una regla empírica del \texttt{fasm2frames} de openXC7 2026-09-24
+(\texttt{GFAN\_TIE\_ROOT\_GLUE}): recorre un \texttt{set} de Python, se queda con la primera
+característica \texttt{INT\_L\_X62...GFAN0.GND\_WIRE} y marca un bit diez filas más arriba.
+Este diseño tiene dos (\texttt{Y146} e \texttt{Y139}); con la primera, la baldosa
+\texttt{Y156} no existe en el chip. Todas las semillas que funcionan dan los mismos frames.
+El blinky no tiene ninguna, y por eso nunca falló. Es un fallo de la herramienta, no de UFBR;
+avisar a sus autores queda a decisión del usuario.
+\end{hallazgo}
+
+\begin{hallazgo}[nextpnr no falla aunque no se cumplan los tiempos]
+Con un reloj imposible (1~GHz) nextpnr-xilinx escribe «FAIL at 1000.00 MHz» y termina con
+código~0. Un reloj sin \texttt{create\_clock} se compara con 12~MHz, su valor por defecto, y
+sale «PASS». En el \archivo{report.json} los relojes restringidos se llaman
+\texttt{"(internal) clk"} y los que salen de la lógica, por su señal (\texttt{c[3]}).
+\end{hallazgo}
+
+\begin{hallazgo}[El plugin de GHDL conserva las mayúsculas]
+Se suponía que GHDL pasaba los identificadores a minúsculas. Con el plugin de yosys, una
+entidad \texttt{Top} con puertos \texttt{CLK} y \texttt{LED} da un módulo \texttt{Top} con
+puertos \texttt{CLK} y \texttt{LED}, y \texttt{synth\_xilinx -top top} falla con «Module
+`top' not found». UFBR usa los nombres tal como están declarados.
+\end{hallazgo}
+
+\begin{hallazgo}[Rutas con espacios en yosys]
+El lector de scripts de yosys no admite comillas: \texttt{ghdl "dir con espacio/x.vhd"} se
+lee con las comillas dentro del nombre. Por eso el VHDL se copia a \archivo{src/} con un
+nombre sin espacios y todo usa rutas relativas.
+\end{hallazgo}
+
+\begin{hallazgo}[El mismo bitstream salvo la fecha]
+El \texttt{.bit} de \texttt{ufbr build} para el diseño de prueba difiere del que se cargó a
+mano solo en 4 bytes: la hora que \texttt{xc7frames2bit} escribe en la cabecera. La
+configuración es idéntica, así que lo probado en la tarjeta vale para lo que genera UFBR.
+\end{hallazgo}
+
+\begin{hallazgo}[La limpieza borra la tarjeta en uso]
+Al probar que \texttt{program} rechaza un bitstream para otro chip, nombrar
+\texttt{digilent-basys3} la descargó y desinstaló \texttt{digilent-pynq-z1}, aunque está
+recordada para el adaptador de la PYNQ-Z1. Es la regla de limpieza funcionando como se
+diseñó, y el motivo para decidir si la tarjeta recordada se mantiene por defecto.
+\end{hallazgo}
+
 %======================================================================
 \section{Verificación}
 
 \subsection{Pruebas automáticas}
 
-\texttt{mvn package} ejecuta 156 pruebas, todas sin Vivado, sin internet y sin tarjeta
-(las que usan GHDL se omiten si no está instalado; aquí se ejecutaron todas):
+\texttt{mvn package} ejecuta 192 pruebas, todas sin Vivado, sin internet, sin el flujo libre
+y sin tarjeta (las que usan GHDL se omiten si no está instalado; aquí se ejecutaron todas):
 
 \begin{center}
 \begin{tabular}{@{}lrr@{}}
 \toprule
 Clase & Pruebas & Tiempo (s) \\
 \midrule
-\clase{UfbrCliTest} & 22 & 0,17 \\
-\clase{MapperTest} & 20 & 0,36 \\
-\clase{BoardLoaderTest} & 15 & 0,09 \\
-\clase{XdcImporterTest} & 12 & 0,07 \\
-\clase{HwTest} & 11 & 0,11 \\
+\clase{UfbrCliTest} & 27 & 0,43 \\
+\clase{MapperTest} & 20 & 0,42 \\
+\clase{BackendTest} & 18 & 0,09 \\
+\clase{BoardLoaderTest} & 15 & 0,08 \\
+\clase{HwTest} & 13 & 0,12 \\
+\clase{XdcImporterTest} & 12 & 0,05 \\
+\clase{ProgramCommandTest} & 11 & 0,37 \\
 \clase{HdlAnalyzerTest} & 11 & 0,06 \\
-\clase{LitexImporterTest} & 10 & 0,10 \\
+\clase{LitexImporterTest} & 10 & 0,08 \\
 \clase{VhdlParserRangeTest} & 10 & 0,04 \\
-\clase{SourceCitationsTest} & 9 & 0,04 \\
-\clase{PynqZ2BoardTest} & 6 & 0,20 \\
-\clase{BoardServiceTest} & 6 & 0,84 \\
-\clase{DetectCommandTest} & 5 & 0,19 \\
+\clase{SourceCitationsTest} & 9 & 0,07 \\
+\clase{PynqZ2BoardTest} & 6 & 0,13 \\
+\clase{BoardServiceTest} & 6 & 0,78 \\
+\clase{DetectCommandTest} & 5 & 0,15 \\
 \clase{ConstEvalTest} & 4 & 0,01 \\
-\clase{ProcessRunnerTest} & 4 & 1,03 \\
-\clase{ExecutablesTest} & 3 & 0,02 \\
-\clase{GhdlRunnerTest} & 3 & 0,10 \\
-\clase{BoardsCatalogCommandTest} & 2 & 0,26 \\
-\clase{FpgaConnectionsDialogTest} & 2 & 0,03 \\
-\clase{ArchitectureTest} & 1 & 0,02 \\
+\clase{ProcessRunnerTest} & 4 & 1,04 \\
+\clase{ExecutablesTest} & 3 & 0,03 \\
+\clase{GhdlRunnerTest} & 3 & 0,11 \\
+\clase{BoardsCatalogCommandTest} & 2 & 0,32 \\
+\clase{FpgaConnectionsDialogTest} & 2 & 0,04 \\
+\clase{ArchitectureTest} & 1 & 0,03 \\
 \midrule
-Total & 156 & \\
+Total & 192 & \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -731,6 +905,18 @@ de 1~s. Las pruebas más importantes para la seguridad son:
   \item \textbf{Internet falso}: las pruebas sirven seis plataformas reales de LiteX como si
     fueran GitHub (un zip con el commit en el comentario y los archivos sueltos), y
     \texttt{ufbr.data} apunta a \archivo{target/}.
+  \item \textbf{Plan exacto}: las cuatro órdenes del backend libre, argumento por argumento,
+    con la semilla de \texttt{fasm2frames}; y qué falta cuando falta algo (la chipdb con su
+    URL, cada herramienta, el paquete).
+  \item \textbf{Bitstream viejo}: si un paso falla, no queda el \texttt{.bit} de una
+    compilación anterior que pueda pasar por nuevo.
+  \item \textbf{Tiempos}: un reloj que no cumple hace fallar \texttt{build} y, con
+    \texttt{--allow-timing-fail}, es un aviso; \texttt{build --program} no carga si la
+    compilación falla.
+  \item \textbf{Cargar en la tarjeta equivocada}: se rechazan un bitstream de otro chip o de
+    otro encapsulado, una cadena JTAG sin el chip de la tarjeta y un adaptador recordado como
+    otra tarjeta; DONE bajo es un fallo. Con un openFPGALoader falso que apunta con qué
+    argumentos lo llaman, se comprueba que la carga va a la posición~1 de la cadena del Zynq.
 \end{itemize}
 
 \subsection{Pruebas manuales}
@@ -776,7 +962,23 @@ de 1~s. Las pruebas más importantes para la seguridad son:
     pines que confirma la fuente oficial (\S\ref{sec:hallazgos-catalogo}).
   \item En esa prueba se vio que la ventana preseleccionaba la PYNQ-Z2 aunque hubiera 12
     candidatas. Se corrigió: solo preselecciona si la candidata es única.
-  \item \textbf{Todavía no se ha cargado ningún bitstream en una tarjeta.}
+  \item \textbf{Primer bitstream en la PYNQ-Z1} (12 de noviembre), cargado a mano en SRAM:
+    \texttt{done 1}, y LED, interruptores y botón se comportaron como se esperaba
+    (confirmado por el usuario).
+  \item \textbf{\texttt{ufbr build} da el mismo bitstream}: con el diseño de esa prueba, el
+    \texttt{.bit} solo difiere en los 4 bytes de la hora de la cabecera. El XDC que genera
+    coincide pin a pin con el escrito a mano. Funciona con el \texttt{PATH} reducido a
+    \archivo{/usr/bin:/bin}, con una ruta con espacios y eñe, y con una entidad y puertos en
+    mayúsculas (tras corregir el fallo de §\ref{sec:hallazgos-compilacion}).
+  \item \textbf{Informes contra logs reales}: el diseño de prueba (cumple: 257~MHz de
+    125), un reloj sacado de un contador (aviso), una división de 16 bits (23~MHz de 125:
+    falla, y con \texttt{--allow-timing-fail} pasa con un aviso) y un \texttt{wait for}
+    (dos errores de GHDL con la línea del archivo original).
+  \item \textbf{\texttt{program} sin tarjeta}: con la PYNQ-Z1 desconectada, dice que no hay
+    ninguna tarjeta conectada; y rechaza el bitstream del xc7z020 para la Basys~3 (xc7a35t)
+    antes de buscar el adaptador.
+  \item \textbf{\texttt{ufbr program} todavía no se ha probado con una tarjeta}: el usuario
+    no tenía acceso a la PYNQ-Z1 al terminar el hito~6. Es la primera prueba pendiente.
 \end{itemize}
 
 %======================================================================
@@ -853,6 +1055,28 @@ El primer \texttt{apio build} tardó 44~s porque descargó la chipdb del xc7z020
 los siguientes, unos 5~s. En disco, oss-cad-suite ocupa 2,4~GB, openXC7 870~MB y el
 entorno de apio 105~MB.
 
+Con UFBR (12 de noviembre, mediana de 5 ejecuciones, diseño de prueba de 8 bits en la
+PYNQ-Z1):
+
+\begin{center}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Comando & Mediana (s) \\
+\midrule
+\texttt{ufbr build --dry-run} & 0,59 \\
+\texttt{ufbr build} (los cuatro pasos y el informe) & 5,69 \\
+\quad síntesis / rutado / frames / bitstream (una ejecución) & 2,4 / 1,5 / 1,0 / 0,1 \\
+\texttt{ufbr build} de la división de 16 bits & 9,12 \\
+\texttt{ufbr program --dry-run} sin tarjeta conectada & 0,53 \\
+\texttt{mvn package} completo (192 pruebas; una ejecución) & 7,2 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Lo que UFBR añade al flujo (arrancar, cargar la tarjeta, analizar el VHDL, escribir el XDC y
+leer el informe) es lo que tarda \texttt{--dry-run}, unos 0,6~s; el resto son las
+herramientas. La carga en la tarjeta no se ha medido.
+
 \subsection{Dónde se va el tiempo}
 
 \texttt{version} muestra el coste del arranque de la JVM, unos 36~ms. \texttt{import} añade
@@ -883,22 +1107,39 @@ El catálogo añadió 3\,155 líneas en clases nuevas (\archivo{litex}, \archivo
 prueba. El jar pasa de 3,81 a 3,94~MB, sin dependencias nuevas. En el disco del usuario, el
 índice ocupa 130~KB y cada tarjeta instalada entre 20 y 60~KB (YAML y fuente).
 
+Los hitos~4 a~6 añaden 2\,258 líneas de código (2\,153 en clases nuevas: el paquete
+\archivo{backend}, los comandos y \clase{ToolLocator}) y 923 de pruebas. El jar pasa a
+4,02~MB, también sin dependencias nuevas. Una compilación deja en
+\archivo{build/<tarjeta>/} unos 22~MB con el diseño de prueba: casi todo es la netlist JSON
+(9,9~MB) y los frames (8,8~MB); el bitstream del xc7z020 ocupa 4~MB.
+
 %======================================================================
 \section{Limitaciones actuales}
 \label{sec:limites}
 
 \begin{itemize}
-  \item \texttt{build} y \texttt{program} no existen aún. El bitstream se puede generar a
-    mano (ver la guía), pero UFBR todavía no escribe las restricciones.
+  \item \texttt{ufbr program} no se ha probado con una tarjeta (sí el bitstream que genera
+    \texttt{build}, cargado a mano). Solo carga la SRAM. \texttt{detect} por CLI no recuerda
+    la tarjeta, así que sin la GUI un FT2232 obliga a pasar \texttt{--cable}.
+  \item El backend libre solo existe para la serie~7 de Xilinx. iCE40, ECP5 y Gowin tienen
+    las herramientas instaladas pero no backend (falta una tarjeta para probarlos). El de
+    Vivado no se ha ejecutado nunca y no lee sus informes.
+  \item \texttt{fasm2frames} de openXC7 es reproducible con la semilla fija, pero algún diseño
+    puede seguir fallando, y no se sabe qué bit «glue» es el correcto cuando hay dos.
+  \item \texttt{build} compila un solo archivo VHDL. La chipdb de un chip nuevo no se
+    descarga sola. La ruta crítica no se muestra (nextpnr-xilinx deja vacío
+    \texttt{critical\_paths}). Los errores de GHDL salen en inglés.
+  \item Nombrar otra tarjeta desinstala la descargada que estaba en uso, aunque esté
+    recordada para un adaptador.
   \item El chip identifica la tarjeta solo si es único: con el xc7z020 hay 12 candidatas y
     hay que elegir. Los datos USB aún no se usan para desempatar.
   \item 15 plataformas de LiteX no se leen, y los conectores (Pmod, Arduino) de LiteX no se
     importan como recursos porque LiteX no da su estándar.
   \item El nombre de una tarjeta descargada sale del nombre del archivo
     (\texttt{digilent pynq z1}) y su fabricante es \texttt{unknown}.
-  \item Vivado no se puede instalar aquí. El flujo libre está instalado y genera
-    bitstreams para la PYNQ-Z2, pero ninguno se ha probado en una tarjeta. Para programar
-    por USB sin ser root hará falta una regla udev (eso sí requiere \texttt{sudo}).
+  \item Vivado no se puede instalar aquí. En otras máquinas, programar por USB sin ser root
+    puede necesitar una regla udev (eso sí requiere \texttt{sudo}); con la PYNQ-Z1 no hizo
+    falta.
   \item El ancho de un puerto que dependa de una constante de otro archivo no se calcula.
     La entidad superior es la primera del archivo.
   \item Los puertos \texttt{integer}, \texttt{boolean} o de tipos propios no se pueden
@@ -918,29 +1159,27 @@ prueba. El jar pasa de 3,81 a 3,94~MB, sin dependencias nuevas. En el disco del 
 \section{Recomendaciones y próximos pasos}
 
 \begin{enumerate}
-  \item \textbf{Decidir si los pines de LiteX-boards son \texttt{documented}} (hoy sí) y si
-    la tarjeta que se recuerda para un cable debe mantenerse por defecto (hoy no).
-  \item \textbf{Cargar un blinky en la PYNQ-Z1} con el flujo libre (yosys, nextpnr-xilinx,
-    openFPGALoader): es la prueba que falta para dar por buenos a la vez el mapeo y el flujo.
+  \item \textbf{Probar \texttt{ufbr build ... --program} con la PYNQ-Z1} (hito~7): es lo único
+    de los hitos~4 a~6 que falta ver en hardware.
+  \item \textbf{Decidir si la tarjeta recordada para un adaptador se mantiene por defecto}
+    (§\ref{sec:hallazgos-compilacion}); también si los pines de LiteX-boards son
+    \texttt{documented} (hoy sí) y la confianza de la dirección deducida del encabezado.
+  \item \textbf{\texttt{ufbr detect --remember <id>}} y un botón «Cargar» en «Conexiones
+    FPGA», para recordar y programar sin la consola o sin \texttt{--cable}.
+  \item \textbf{Avisar a openXC7 del fallo de \texttt{fasm2frames}}, con el diseño que lo
+    reproduce (está en \archivo{docs/PENDIENTE.md}), si el usuario lo aprueba.
   \item \textbf{Hito R}: desempatar con los datos USB y con una fuente citada que relacione
     tarjeta y cable (\texttt{openFPGALoader --list-boards}, la lista de apio); reconocer
     iCE40, que no tiene IDCODE por JTAG; responder «es esta», «es una de estas» o «solo sé
     el chip».
+  \item \textbf{Tarjeta del flujo 100\,\% libre}: una tarjeta iCE40 o ECP5 permitiría escribir
+    y probar sus backends (\texttt{synth\_ice40} + nextpnr-ice40 + icepack, PCF; nextpnr-ecp5
+    + ecppack, LPF); las herramientas ya están instaladas.
+  \item \textbf{Descargar la chipdb bajo demanda}, como las tarjetas: el índice del paquete ya
+    da el archivo y su SHA-256.
   \item \textbf{Separar los LED RGB} que LiteX mete en \texttt{user\_led}.
-  \item \textbf{Decidir la confianza de la dirección deducida del encabezado}
-    (\texttt{documented} o \texttt{inferred}), porque desde el hito~3 decide si se pueden
-    usar LEDs y botones sin \texttt{--allow-unverified}.
-  \item \textbf{Hito 4}: interfaz \clase{Backend}; el backend libre para la serie~7
-    (\texttt{yosys -m ghdl}, nextpnr-xilinx, \texttt{fasm2frames},
-    \texttt{xc7frames2bit}) escribe el XDC a partir de \clase{Mapping}, con
-    \texttt{create\_clock} para cada reloj usado y \texttt{--dry-run}. Después, el de
-    Vivado (Tcl non-project), aunque aquí no se pueda ejecutar.
-  \item \textbf{Tarjeta del flujo 100\,\% libre}: incorporar una tarjeta iCE40 o ECP5
-    como prueba principal del flujo sin Vivado; su cadena (icestorm, trellis) ya está
-    instalada y es más madura que openXC7.
   \item \textbf{Resolver HDMI Tx} con el esquemático de la PYNQ-Z2 o midiendo en la
-    tarjeta.
-  \item \textbf{Obtener \texttt{pynq\_c.xdc}} y añadirlo como fixture real.
+    tarjeta, y \textbf{obtener \texttt{pynq\_c.xdc}} como fixture real.
   \item \textbf{Importador de board files de Vivado}: los \archivo{board.xml} y
     \archivo{part0\_pins.xml} ya descargados permitirían implementarlo y probarlo de
     inmediato.

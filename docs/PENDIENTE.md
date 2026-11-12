@@ -39,7 +39,12 @@ Rama `ufbr-v0.1`, 156 tests en verde.
       `~/opt/apio-venv`): oss-cad-suite 2026-09-15 y openXC7 2026-09-24 en
       `~/.apio/packages/`. Activar con `source ~/opt/fpga-libre.sh`.
       Verificado: blinky VHDL → `hardware.bit` de xc7z020clg400-1 por dos rutas.
-      Sin probar en placa. Para el hito 4: `ghdl --synth --out=verilog` aplana
+      **Probado en placa el 2026-11-12** (a mano, fuera de UFBR): PYNQ-Z1, contador a
+      1 Hz con el reloj de 125 MHz (H16) + SW0/SW1/BTN0 → LD1..LD3, pines de la tarjeta
+      `digilent-pynq-z1` de LiteX. Pasos: `yosys -m ghdl` (`synth_xilinx -flatten -abc9
+      -arch xc7`) → `nextpnr-xilinx --chipdb …/xc7z020clg400.bin --xdc` → `fasm2frames
+      --part xc7z020clg400-1` → `xc7frames2bit` → `openFPGALoader -c digilent
+      --index-chain 1 x.bit` (el índice 0 de la cadena es el ARM). Para el hito 4: `ghdl --synth --out=verilog` aplana
       `std_logic_vector(0 downto 0)` a un escalar; con `yosys -m ghdl` se
       conserva `led[0]`, así que el backend abierto debe usar esa segunda ruta.
 - [ ] **Regla udev** (solo si el nodo USB no es escribible; con la PYNQ-Z1 no hizo falta):

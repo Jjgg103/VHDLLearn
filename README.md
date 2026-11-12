@@ -29,7 +29,7 @@ puede instalar en la máquina de desarrollo); el objetivo es un flujo libre
 | 6 | `detect` (CLI y ventana «Conexiones FPGA»), `program` y `build --program` | ✔ |
 | 7 | Validación con placas reales | PYNQ-Z1 ✔ (2026-11-12) |
 
-195 tests en verde. Probado con una PYNQ-Z1 real: `detect` la reconoce (2026-11-11) y
+199 tests en verde. Probado con una PYNQ-Z1 real: `detect` la reconoce (2026-11-11) y
 `ufbr build ... --program` compila y carga diseños que funcionan en ella (2026-11-12).
 
 ## Compilar y ejecutar
@@ -135,6 +135,11 @@ están instaladas, aparecen también («se descargará de internet») y se insta
 recordarlas. El botón **Tarjetas instaladas...** abre una ventana para marcar las
 que se mantienen, desinstalar, borrar las no marcadas y buscar y añadir tarjetas
 del catálogo.
+
+Con una tarjeta recordada (verde) seleccionada, **Cargar ▾** compila y carga en ella el
+VHDL abierto en el editor, o carga un `.bit` ya hecho. Hace lo mismo que
+`ufbr build ... --program` y `ufbr program`, con las mismas comprobaciones, y muestra
+su salida en la ventana.
 
 Para probarla sin placa: `-Dufbr.usb.sysfs=<dir>`, `-Dufbr.usb.devroot=<dir>` y
 `-DopenFPGALoader.path=<script>` (ver `docs/ARCHITECTURE.md`).

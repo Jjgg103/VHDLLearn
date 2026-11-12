@@ -64,7 +64,7 @@
   \large Universal FPGA Board Recognition\\[4pt]
   \large Informe técnico: fundamentos, decisiones, fuentes de datos,
   verificación y rendimiento de los hitos 0 a 6, la detección y el catálogo de tarjetas}
-\author{Proyecto VHDLLearn --- rama \texttt{ufbr-v0.1}, hasta el commit \texttt{95f879b}}
+\author{Proyecto VHDLLearn --- rama \texttt{ufbr-v0.1}, hasta el commit \texttt{67067ef}}
 \date{9 a 12 de noviembre de 2026}
 
 \begin{document}
@@ -617,6 +617,10 @@ mapeo, de los pines de LiteX y del flujo libre a la vez.
   \item \texttt{ufbr detect --busdev <b:d> --cable <c> --remember <id>} recuerda la tarjeta
     desde el CLI, solo si es candidata para el chip leído (con la PYNQ-Z1 rechaza
     \texttt{digilent-basys3} y recuerda \texttt{digilent-pynq-z1}); \texttt{--forget} la olvida.
+  \item Botón «Cargar» en «Conexiones FPGA»: compila y carga el VHDL del editor, o carga un
+    \texttt{.bit}, llamando al CLI en el mismo proceso con \texttt{--busdev} del adaptador
+    seleccionado. Probado en la PYNQ-Z1 con las dos opciones (el usuario confirmó el patrón de
+    LED del segundo diseño).
 \end{itemize}
 
 \subsection{Historial de commits}
@@ -645,13 +649,15 @@ mapeo, de los pines de LiteX y del flujo libre a la vez.
 \commit{e9d3560} & UFBR: la limpieza no borra las tarjetas recordadas para un adaptador \\
 \commit{a3a5274} & Guía e informe de UFBR: hito 7 con la PYNQ-Z1 y tarjeta recordada \\
 \commit{95f879b} & UFBR: \texttt{ufbr detect --remember <id>} y \texttt{--forget} \\
+\commit{47e7398} & Documentación de \texttt{ufbr detect --remember} y \texttt{--forget} \\
+\commit{67067ef} & GUI: botón «Cargar» en la ventana «Conexiones FPGA» \\
 \bottomrule
 \end{tabularx}
 \end{center}
 
 Todos están en la rama \texttt{ufbr-v0.1}, creada desde \texttt{main} (\commit{30ae3a5}), y
-publicados en GitHub (\texttt{origin/ufbr-v0.1}) hasta \commit{a3a5274}, el 12 de noviembre.
-\commit{95f879b} y esta actualización de la documentación se publican después.
+publicados en GitHub (\texttt{origin/ufbr-v0.1}) hasta \commit{47e7398}, el 12 de noviembre.
+\commit{67067ef} y esta actualización de la documentación se publican después.
 
 %======================================================================
 \section{Fuentes de datos y hallazgos}
@@ -873,7 +879,7 @@ había cargado antes.
 
 \subsection{Pruebas automáticas}
 
-\texttt{mvn package} ejecuta 197 pruebas, todas sin Vivado, sin internet, sin el flujo libre
+\texttt{mvn package} ejecuta 199 pruebas, todas sin Vivado, sin internet, sin el flujo libre
 y sin tarjeta (las que usan GHDL se omiten si no está instalado; aquí se ejecutaron todas):
 
 \begin{center}
@@ -900,10 +906,10 @@ Clase & Pruebas & Tiempo (s) \\
 \clase{ExecutablesTest} & 3 & 0,03 \\
 \clase{GhdlRunnerTest} & 3 & 0,11 \\
 \clase{BoardsCatalogCommandTest} & 3 & 0,32 \\
-\clase{FpgaConnectionsDialogTest} & 2 & 0,04 \\
+\clase{FpgaConnectionsDialogTest} & 4 & 0,04 \\
 \clase{ArchitectureTest} & 1 & 0,03 \\
 \midrule
-Total & 197 & \\
+Total & 199 & \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1197,8 +1203,6 @@ Los hitos~4 a~6 añaden 2\,258 líneas de código (2\,153 en clases nuevas: el p
     conserva.)
   \item \textbf{Probar en otra tarjeta}, idealmente de otra familia, para validar el
     reconocimiento y la carga fuera de la PYNQ-Z1.
-  \item \textbf{Un botón «Cargar» en «Conexiones FPGA}», para programar sin la consola
-    (\texttt{ufbr detect --remember} ya permite recordar la tarjeta desde el CLI).
   \item \textbf{Avisar a openXC7 del fallo de \texttt{fasm2frames}}, con el diseño que lo
     reproduce (está en \archivo{docs/PENDIENTE.md}), si el usuario lo aprueba.
   \item \textbf{Hito R}: desempatar con los datos USB y con una fuente citada que relacione

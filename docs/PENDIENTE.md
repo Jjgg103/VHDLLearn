@@ -18,7 +18,7 @@ grande que se llena sola», y para las que no estén, al menos reconocer el chip
 
 ## Estado al 2026-11-12
 
-Rama `ufbr-v0.1`, 195 tests en verde.
+Rama `ufbr-v0.1`, 199 tests en verde.
 
 - **Hito 4 cerrado (2026-11-12)**: `ufbr build [--dry-run]` con los backends
   `openxc7` (libre; genera para la PYNQ-Z1 el mismo bitstream que funcionó en la
@@ -214,7 +214,8 @@ Hecho: `Programmer`, `XilinxBitstream`, `OpenFpgaLoader.program`, `ufbr program`
 `build --program`.
 
 Pendiente:
-- [ ] Botón «Cargar» en la ventana «Conexiones FPGA» (hoy solo por CLI).
+- [x] Botón «Cargar» en la ventana «Conexiones FPGA» (2026-11-12): compila y carga el
+      VHDL del editor o carga un `.bit`; probado en la PYNQ-Z1.
 - [x] `ufbr detect --busdev <b:d> --cable <c> --remember <id>` y `--forget`
       (2026-11-12), probado con la PYNQ-Z1.
 - [ ] Flash (`--write-flash`): no se ofrece. En Zynq la configuración persistente va

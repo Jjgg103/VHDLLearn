@@ -92,7 +92,7 @@
   \normalsize Arquitectura, modelo de tarjeta, carga y validación, importadores,
   entidad superior, mapeo de pines, detección, catálogo de tarjetas de internet,
   compilación, informes, programación, línea de comandos, pruebas y recetas}
-\author{Estado del código en el commit \texttt{95f879b} (rama \texttt{ufbr-v0.1}, hitos 0 a 6,
+\author{Estado del código en el commit \texttt{67067ef} (rama \texttt{ufbr-v0.1}, hitos 0 a 6,
   detección y catálogo)}
 \date{}
 
@@ -102,7 +102,7 @@
 
 \begin{nota}[Cómo usar esta guía]
 La guía se lee con el código abierto al lado. Las referencias del tipo
-\lin{SourceCitations.java}{120} indican archivo y línea en el commit \texttt{95f879b}. Si el
+\lin{SourceCitations.java}{120} indican archivo y línea en el commit \texttt{67067ef}. Si el
 código cambia, búscalas por el nombre del método.
 \begin{itemize}
   \item Las secciones~\ref{sec:general} a~\ref{sec:repositorio} dan la visión de conjunto.
@@ -184,9 +184,9 @@ Comando & Qué hace \\
 \end{tabularx}
 \end{center}
 
-En la GUI, la ventana «Conexiones FPGA» (F8) hace lo mismo que \texttt{detect} y tiene el
-botón «Tarjetas instaladas...» (sección~\ref{sec:gui}). Compilar y cargar solo se puede hacer
-por ahora desde el CLI.
+En la GUI, la ventana «Conexiones FPGA» (F8) hace lo mismo que \texttt{detect}, tiene el
+botón «Tarjetas instaladas...» y, con una tarjeta recordada, el botón «Cargar», que compila y
+carga el VHDL del editor o carga un \texttt{.bit} (sección~\ref{sec:gui}).
 
 \subsection{Relación con VHDLLearn}
 
@@ -885,13 +885,24 @@ no se conectan. No hace falta ninguna biblioteca nueva.
 
 \begin{itemize}
   \item \clase{FpgaConnectionsDialog}: al pulsar «Reconocer», \metodo{showRecognition}
-    (\lin{FpgaConnectionsDialog.java}{548}) muestra la cadena y las tarjetas instaladas, y
-    \metodo{searchOnline} (\lin{FpgaConnectionsDialog.java}{596}) añade en segundo plano las
+    (\lin{FpgaConnectionsDialog.java}{580}) muestra la cadena y las tarjetas instaladas, y
+    \metodo{searchOnline} (\lin{FpgaConnectionsDialog.java}{628}) añade en segundo plano las
     de internet («se descargará de internet»). Solo se preselecciona una si es la única
-    candidata (\lin{FpgaConnectionsDialog.java}{629}). \metodo{rememberSelected}
-    (\lin{FpgaConnectionsDialog.java}{647}) descarga la tarjeta si hace falta y
-    \metodo{remember} (\lin{FpgaConnectionsDialog.java}{694}) la recuerda y limpia.
-  \item El botón «Tarjetas instaladas...» (\lin{FpgaConnectionsDialog.java}{176}) abre
+    candidata (\lin{FpgaConnectionsDialog.java}{661}). \metodo{rememberSelected}
+    (\lin{FpgaConnectionsDialog.java}{679}) descarga la tarjeta si hace falta y
+    \metodo{remember} (\lin{FpgaConnectionsDialog.java}{726}) la recuerda y limpia.
+  \item Con una tarjeta recordada seleccionada, «Cargar \ensuremath{\blacktriangledown}» ofrece
+    «Compilar y cargar el VHDL del editor» (\metodo{loadFromEditor},
+    \lin{FpgaConnectionsDialog.java}{781}; \clase{MainWindow} guarda el archivo si hace falta) y
+    «Cargar un archivo .bit...» (\metodo{loadBitstream}, \lin{FpgaConnectionsDialog.java}{797}).
+    Las dos llaman al CLI de UFBR \emph{en el mismo proceso} (\metodo{runUfbr},
+    \lin{FpgaConnectionsDialog.java}{828}): \texttt{build ... --program} o \texttt{program},
+    siempre con \texttt{--busdev} del adaptador seleccionado (\metodo{loadArgs},
+    \lin{FpgaConnectionsDialog.java}{818}). Así la GUI hace exactamente las mismas
+    comprobaciones que el CLI y no duplica lógica. La salida se ve en vivo en el panel:
+    \clase{LineSink} la entrega por líneas (o al hacer \texttt{flush}) sin cortar un carácter
+    UTF-8 por la mitad.
+  \item El botón «Tarjetas instaladas...» (\lin{FpgaConnectionsDialog.java}{204}) abre
     \clase{InstalledBoardsDialog}, con dos pestañas. En «Instaladas», la casilla
     «Mantener» llama a \metodo{setKeep} (\lin{InstalledBoardsDialog.java}{169}), y hay
     «Desinstalar» y «Borrar las no marcadas» (\lin{InstalledBoardsDialog.java}{231}). En
@@ -1759,7 +1770,7 @@ YAML de \archivo{boards/}.
 \section{Pruebas}
 \label{sec:pruebas}
 
-\texttt{mvn package} ejecuta 197 pruebas en unos 7~s. Ninguna necesita Vivado, internet,
+\texttt{mvn package} ejecuta 199 pruebas en unos 7~s. Ninguna necesita Vivado, internet,
 el flujo libre ni una tarjeta conectada. \clase{GhdlRunnerTest} y tres de \clase{HdlAnalyzerTest} se omiten
 si no hay GHDL.
 
@@ -1777,7 +1788,7 @@ Clase & N.º & Qué comprueba \\
 \clase{HwTest}, \clase{DetectCommandTest} & 20 & Lectura de \texttt{/sys}, catálogos y cadena de openFPGALoader~1.1.1, reconocimiento, permisos; \texttt{detect} que descarga la única candidata de internet; \texttt{--remember} que rechaza una tarjeta sin el chip y recuerda la buena, y \texttt{--forget}; cabecera de un \texttt{.bit}, DONE y orden de carga \\
 \clase{BackendTest} & 18 & XDC con pines, reloj y citas; periodos; part de Xilinx con datos no confiables; plan completo de openxc7 (órdenes exactas, semilla de \texttt{fasm2frames}, nota de Zynq); qué falta (chipdb con su URL, herramientas, paquete); part no publicado o no admitido; solo serie~7; nombres sin espacios; Tcl de Vivado; elección de backend; \clase{BuildRunner} (directorio, entorno, paso que falla, bitstream viejo borrado, programa inexistente); errores de GHDL con la ruta original; \texttt{report.json}; fallo conocido de \texttt{fasm2frames} \\
 \clase{ProgramCommandTest} & 11 & Carga con el adaptador recordado y \texttt{--index-chain 1}; \texttt{--dry-run}; bitstream de otro chip o de otro encapsulado; cadena sin el chip; adaptador recordado como otra tarjeta; cable que hay que elegir; varios adaptadores o ninguno; DONE bajo; sin permiso; \texttt{build --program} que carga solo si compila \\
-\clase{FpgaConnectionsDialogTest} & 2 & Textos de ayuda de la ventana \\
+\clase{FpgaConnectionsDialogTest} & 4 & Textos de ayuda de la ventana; argumentos de «Cargar» (tarjeta y \texttt{--busdev}); \clase{LineSink} con un carácter partido entre dos escrituras \\
 \clase{PynqZ2BoardTest} & 6 & Tarjeta real: sin avisos, datos principales, polaridad no inventada, cruce con \texttt{part0\_pins.xml}, golden contra el importador, copia del jar \\
 \clase{UfbrCliTest} & 27 & Ayuda, versión, códigos de salida, \texttt{doctor} con un localizador falso, \texttt{boards}, \texttt{check} de un YAML manipulado, \texttt{import}, \texttt{ports}, \texttt{map} (tabla, error sin tabla parcial, \texttt{--allow-unverified}, errores de uso) y \texttt{build} (\texttt{--dry-run} sin escribir nada, ejecución, errores del log o su final, tiempos que no se cumplen con y sin \texttt{--allow-timing-fail}, mapeo con errores, errores de uso) \\
 \clase{MapperTest} & 20 & Convenciones y alias sobre la PYNQ-Z2, vectores ascendentes y parciales, anotaciones enteras y por bits, errores de anotación, salida sobre un botón, índices y anchos que no encajan, Pmod~A contra Raspberry Pi, HDMI Tx con y sin \texttt{--allow-unverified}, ambigüedades y dirección \texttt{inferred} con tarjetas sintéticas \\

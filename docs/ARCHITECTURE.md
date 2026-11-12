@@ -425,6 +425,10 @@ Después se lee `done 1`/`done 0` de la salida de openFPGALoader (serie 7). DONE
 bajo es un fallo; sin dato, se dice que no se comprobó. `build --program` solo
 carga si la compilación terminó bien (tiempos incluidos, salvo `--allow-timing-fail`).
 
+En la GUI, el botón «Cargar» de «Conexiones FPGA» ejecuta el CLI en el mismo proceso
+(`new UfbrCli(...).run(...)` en un `SwingWorker`) con `--busdev` del adaptador
+seleccionado, y muestra la salida con `LineSink`: la GUI no repite ninguna comprobación.
+
 ## Cómo agregar un backend
 
 1. Implementa `Backend` en `ufbr.backend`: `id()`, `description()`,

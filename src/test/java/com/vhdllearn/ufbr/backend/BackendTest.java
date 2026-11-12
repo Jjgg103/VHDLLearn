@@ -162,6 +162,7 @@ class BackendTest {
         String db = pkg.resolve(OpenXc7Package.PRJXRAY_DB).resolve("zynq7").toString();
         assertEquals(List.of("/fake/bin/fasm2frames", "--part", "xc7z020clg400-1", "--db-root", db,
                 "Blinky.fasm", "Blinky.frames"), cmds.get(2));
+        assertEquals(java.util.Map.of("PYTHONHASHSEED", "0"), p.steps().get(2).env());
         assertEquals(List.of("/fake/bin/xc7frames2bit", "--part_file", db + "/xc7z020clg400-1/part.yaml",
                 "--part_name", "xc7z020clg400-1", "--frm_file", "Blinky.frames", "--output_file", "Blinky.bit"),
                 cmds.get(3));
@@ -266,7 +267,7 @@ class BackendTest {
                     "logs/paso" + (i + 1) + ".log", 30));
         }
         return new BuildPlan("prueba", "x", out,
-                List.of(new BuildPlan.GeneratedFile("in.txt", "hola\n", "entrada", true)), steps, "top.bit", List.of());
+                List.of(new BuildPlan.GeneratedFile("in.txt", "hola\n", "entrada", null)), steps, "top.bit", List.of());
     }
 
     private static final BuildRunner.Listener QUIET = new BuildRunner.Listener() {
@@ -311,6 +312,97 @@ class BackendTest {
                 List.of(new BuildPlan.Step("x", List.of(tmp.resolve("no-existe").toString()), "x.log", 5)),
                 "top.bit", List.of()), QUIET);
         assertTrue(missing.message().startsWith("no se pudo lanzar"), missing.message());
+    }
+
+    @Test
+    void losPasosRecibenSusVariablesDeEntorno(@TempDir Path tmp) throws IOException {
+        BuildPlan p = new BuildPlan("p", "x", tmp, List.of(), List.of(new BuildPlan.Step("x",
+                List.of("/bin/sh", "-c", "echo \"$UFBR_PRUEBA\" > top.bit"), "x.log", 5,
+                java.util.Map.of("UFBR_PRUEBA", "hola"))), "top.bit", List.of());
+        assertTrue(BuildRunner.run(p, QUIET).ok());
+        assertEquals("hola\n", Files.readString(tmp.resolve("top.bit")));
+    }
+
+    // ------------------------------------------------------------------- informes
+
+    private static final java.util.Map<String, Path> COPIES = java.util.Map.of("src/top.vhd",
+            Path.of("/proyecto/mi top.vhd"));
+
+    @Test
+    void erroresDeGhdlConLaRutaOriginal() {
+        List<String> log = List.of(
+                "1. Executing GHDL.",
+                "src/top.vhd:9:5:error: signal assignment not allowed here",
+                "    led(0) <= '1';",
+                "    ^",
+                "src/top.vhd:3:29:warning: no assignment for port \"led\" [-Wnowrite]",
+                "otro.vhd:1:1:error: esto no es una copia del usuario",
+                "ERROR: vhdl import failed.");
+        List<Problem> all = LogDiagnostics.parse(log, "Síntesis", COPIES, false);
+        assertEquals(List.of(
+                Problem.error("/proyecto/mi top.vhd:9:5", "signal assignment not allowed here"),
+                Problem.warning("/proyecto/mi top.vhd:3:29", "no assignment for port \"led\" [-Wnowrite]")), all);
+        assertEquals(1, LogDiagnostics.parse(log, "Síntesis", COPIES, true).size());
+        // Sin errores de GHDL, el ERROR de la herramienta sí se enseña.
+        assertEquals(List.of(Problem.error("Rutado", "Unable to place cell 'x'")), LogDiagnostics.parse(
+                List.of("Info: ...", "ERROR: Unable to place cell 'x'", "ERROR: Unable to place cell 'x'"),
+                "Rutado", COPIES, true));
+    }
+
+    private static final String REPORT_JSON = """
+            {"critical_paths": [],
+             "fmax": {"(internal) CLK": {"achieved": 256.94, "constraint": 125.0},
+                      "c[3]": {"achieved": 746.83, "constraint": 12.0}},
+             "utilization": {"SLICE_LUTX": {"available": 106400, "used": 72},
+                             "SLICE_FFX": {"available": 106400, "used": 0},
+                             "CARRY4": {"available": 13300, "used": 0},
+                             "DSP48E1_DSP48E1": {"available": 220, "used": 2},
+                             "PAD": {"available": 392, "used": 8}}}
+            """;
+
+    @Test
+    void informeDeNextpnr(@TempDir Path tmp) throws IOException {
+        Path f = Files.writeString(tmp.resolve("report.json"), REPORT_JSON);
+        BuildReport r = NextpnrReport.read(f, request(tmp).mapping(), OpenXc7Backend.CELLS, List.of());
+        assertTrue(r.available());
+        assertEquals(List.of(new BuildReport.ClockTiming("CLK", "CLK", 256.94, 125.0),
+                new BuildReport.ClockTiming("c[3]", null, 746.83, null)), r.clocks());
+        assertTrue(r.meetsTiming());
+        // LUT, biestables y pines siempre; CARRY4 sin usar, no; DSP usado, sí. Los pines, sin total.
+        assertEquals(List.of("SLICE_LUTX", "SLICE_FFX", "DSP48E1_DSP48E1", "PAD"),
+                r.usage().stream().map(BuildReport.Usage::cell).toList());
+        assertEquals(0, r.usage().get(3).available());
+        assertEquals(72 * 100.0 / 106400, r.usage().getFirst().percent(), 1e-9);
+    }
+
+    @Test
+    void informeQueNoCumpleONoExiste(@TempDir Path tmp) throws IOException {
+        Path f = Files.writeString(tmp.resolve("report.json"),
+                "{\"fmax\": {\"(internal) CLK\": {\"achieved\": 23.1, \"constraint\": 125.0}}}");
+        BuildReport r = NextpnrReport.read(f, request(tmp).mapping(), OpenXc7Backend.CELLS, List.of());
+        assertFalse(r.meetsTiming());
+        BuildReport none = NextpnrReport.read(tmp.resolve("no.json"), request(tmp).mapping(), OpenXc7Backend.CELLS,
+                List.of());
+        assertFalse(none.available());
+        assertTrue(has(none.problems(), Problem.Severity.WARNING, "no se comprueban los tiempos"));
+    }
+
+    @Test
+    void falloConocidoDeFasm2frames(@TempDir Path tmp) throws IOException {
+        Path pkg = fakePackage(Files.createDirectory(tmp.resolve("openxc7")), true);
+        OpenXc7Backend b = openxc7(pkg, ALL_TOOLS);
+        BuildPlan p = b.plan(request(tmp.resolve("build")));
+        BuildPlan.Step frames = p.steps().get(2);
+        Files.createDirectories(p.outDir());
+        Files.writeString(p.outDir().resolve(frames.log()), """
+                  File ".../prjxray/grid.py", line 116, in gridinfo_at_tilename
+                    return self.tileinfo[tilename]
+                KeyError: 'INT_L_X62Y156'
+                """);
+        List<Problem> k = b.knownIssues(p, frames);
+        assertTrue(has(k, Problem.Severity.NOTE, "fallo conocido de fasm2frames"), k.toString());
+        assertTrue(has(k, Problem.Severity.NOTE, "INT_L_X62Y156"), k.toString());
+        assertTrue(b.knownIssues(p, p.steps().getFirst()).isEmpty());
     }
 
     private static Board withFpga(Fpga f) {

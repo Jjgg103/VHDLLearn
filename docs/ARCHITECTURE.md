@@ -8,7 +8,7 @@ Es un proyecto **independiente del fabricante**. Vivado, Quartus o Gowin son
 backends opcionales; el objetivo a largo plazo es un flujo completamente libre
 (GHDL → yosys → nextpnr → generador de bitstream → openFPGALoader).
 
-> Estado (2026-11-12): hitos 0 a 4 (modelo, citas, parser, mapeo, compilación),
+> Estado (2026-11-12): hitos 0 a 5 (modelo, citas, parser, mapeo, compilación, informes),
 > catálogo de LiteX-boards y `detect`. Las secciones marcadas *(pendiente)* se
 > completan en los hitos siguientes.
 
@@ -338,7 +338,7 @@ paso 3. Si no está:
 - **`BuildRunner`**: crea el directorio, borra el bitstream anterior, escribe los
   archivos y ejecuta los pasos en ese directorio; la salida de cada paso va
   entera a su log. Se para en el primero que falla y el CLI enseña las últimas 15
-  líneas. No interpreta informes (hito 5).
+  líneas.
 - **Elección** (`Backends`): `--backend <id>`, o el primero que sirve para la
   tarjeta y tiene sus programas; si ninguno los tiene, el primero que sirve. Los
   libres van primero.
@@ -346,6 +346,29 @@ paso 3. Si no está:
   (`Sources.safeName`), porque los scripts de yosys no admiten comillas. La
   entidad y los puertos se usan tal como están declarados: el plugin de GHDL para
   yosys conserva las mayúsculas (`Top`, `LED[0]`).
+
+### Informes (hito 5)
+
+Tras una compilación que termina bien, `Backend.report` devuelve un
+`BuildReport`: un `ClockTiming` por reloj (frecuencia alcanzada y, si UFBR le
+puso `create_clock`, la pedida), la ocupación (`Usage`) y los avisos de los
+logs. El CLI decide qué es grave:
+
+- Un reloj de la tarjeta que **no cumple** tiempos es un **error**: el bitstream
+  queda, pero `build` sale con código 1, salvo con `--allow-timing-fail`.
+  nextpnr-xilinx termina con 0 aunque no cumpla, así que la comprobación es de UFBR.
+- Un reloj **sin restricción** (sale de la lógica: un contador usado como reloj)
+  es un **aviso** que explica la alternativa (un reloj + habilitación). nextpnr lo
+  compara con 12 MHz por defecto; UFBR no lo juzga.
+- `LogDiagnostics` saca de los logs los mensajes de GHDL sobre la copia de
+  `src/` y los traduce a la ruta original (`BuildPlan.sourceCopies`), y las líneas
+  `ERROR:` de yosys y nextpnr. Si un paso falla y no hay ninguna, el CLI enseña
+  el final del log.
+- `Backend.knownIssues` reconoce fallos conocidos de las herramientas, para
+  decir que no son culpa del diseño.
+
+El backend por defecto no lee informes y el CLI lo dice («no se han comprobado
+los tiempos»): la ausencia de datos nunca se presenta como éxito.
 
 ### `openxc7` (serie 7 de Xilinx, libre)
 
@@ -358,6 +381,19 @@ lo escribe con guiones (`xc7z020-clg400-1`). `OpenXc7Package` lee
 cada part, qué chipdb necesita y si la release la publica; si falta, el error
 da la URL de descarga. Comprobado con una PYNQ-Z1: el bitstream es idéntico,
 salvo la fecha de la cabecera, al que se cargó a mano y funcionó.
+
+`NextpnrReport` lee `report.json` (`fmax`, `utilization`; mismo formato en todas
+las arquitecturas de nextpnr). Un reloj restringido sale como `"(internal) clk"`.
+De la serie 7 se muestran LUT (`SLICE_LUTX` cuenta posiciones LUT5/LUT6: el total
+es el doble de las LUT del catálogo), biestables, CARRY4, BRAM, DSP48E1, BUFG y
+pines (`PAD`, sin total: incluye pines que la lógica no puede usar).
+
+**Fallo de openXC7 2026-09-24:** `fasm2frames` aplica reglas empíricas que
+recorren un `set` de Python; con dos candidatas, la elegida dependía de la
+semilla de hash y el mismo FASM daba unas veces bitstream y otras
+`KeyError: 'INT_L_X62Y156'` (una baldosa fuera del chip). UFBR fija
+`PYTHONHASHSEED=0` en ese paso (resultado reproducible) y, si aun así falla,
+explica que es de la herramienta.
 
 ### `vivado` (opcional, sin probar)
 

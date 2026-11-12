@@ -18,14 +18,18 @@ grande que se llena sola», y para las que no estén, al menos reconocer el chip
 
 ## Estado al 2026-11-12
 
-Rama `ufbr-v0.1`, 174 tests en verde.
+Rama `ufbr-v0.1`, 180 tests en verde.
 
 - **Hito 4 cerrado (2026-11-12)**: `ufbr build [--dry-run]` con los backends
   `openxc7` (libre; genera para la PYNQ-Z1 el mismo bitstream que funcionó en la
   placa, salvo la fecha de la cabecera) y `vivado` (Tcl sin probar). Las
   herramientas se encuentran también en los paquetes de apio, sin `source`.
-- **Placa desconectada** desde el 2026-11-12: al terminar los hitos 5 y 6, ensayar
-  el ciclo completo con la PYNQ-Z1 (`ufbr build ... --program`).
+- **Hito 5 cerrado (2026-11-12)**: tiempos de cada reloj (falla si no cumple, salvo
+  `--allow-timing-fail`), aviso para relojes sacados de la lógica, ocupación, y
+  errores de GHDL con la línea del VHDL original.
+- **Fallo encontrado en openXC7** (ver hito 5): `fasm2frames` no era determinista.
+- **Placa desconectada** desde el 2026-11-12: al terminar el hito 6, ensayar el
+  ciclo completo con la PYNQ-Z1 (`ufbr build ... --program`).
 
 - Hitos 0 a 3 cerrados (modelo de tarjeta, citas con SHA-256, parser de VHDL,
   mapeo de puertos a pines). Detalles en `ufbr_guia_tecnica.pdf` y
@@ -154,14 +158,50 @@ Pendiente de este hito:
       admite espacios, puntos y guiones en el estándar; tenerlo en cuenta en el
       backend de Quartus.
 
-### 5. Lectura de los informes — **siguiente**
+### 5. Lectura de los informes — **cerrado el 2026-11-12**
 
-- nextpnr-xilinx ya escribe `report.json` (tiempos y ocupación): leerlo y decir si
-  se cumplen los tiempos de cada reloj (hoy solo se mira el código de salida).
-- Errores de yosys/GHDL con `archivo:línea` del VHDL original, no de la copia en `src/`.
-- Contrastar el parser con logs reales.
+Hecho: `BuildReport`, `NextpnrReport`, `LogDiagnostics`, `Backend.knownIssues`,
+`--allow-timing-fail`. Contrastado con logs reales: blinky (cumple), reloj
+derivado de un contador (aviso), división de 16 bits (23 MHz frente a 125: falla) y
+un `wait for` (errores de GHDL con su línea).
 
-### 6. `program`
+Pendiente:
+- [ ] **Avisar a openXC7 del fallo de `fasm2frames`** (decide tú: es una
+      publicación en su repositorio). La regla «GFAN_TIE_ROOT_GLUE» de
+      `libexec/fasm2frames` elige la primera candidata de un `set` y, con
+      `INT_L_X62Y146`, apunta a `INT_L_X62Y156`, que no existe. Tampoco está claro
+      qué bit «glue» es el correcto cuando hay dos candidatas: probar en la placa.
+      Se reproduce con este diseño (`ufbr build divisor.vhd -b digilent-pynq-z1
+      --allow-timing-fail` y luego, en `build/digilent-pynq-z1/`, la orden de
+      `fasm2frames` de `--dry-run` con `PYTHONHASHSEED=4`; con 0–3 funciona):
+
+      ```vhdl
+      library ieee; use ieee.std_logic_1164.all; use ieee.numeric_std.all;
+      entity divisor is
+        port (clk : in std_logic; sw : in std_logic_vector(1 downto 0);
+              led : out std_logic_vector(3 downto 0));
+      end;
+      architecture a of divisor is
+        signal n, d, q : unsigned(15 downto 0) := (others => '0');
+      begin
+        process (clk) begin
+          if rising_edge(clk) then
+            n <= n + 7919;
+            d <= d + unsigned(sw) + 1;
+            if d /= 0 then q <= n / d; end if;
+          end if;
+        end process;
+        led <= std_logic_vector(q(3 downto 0));
+      end;
+      ```
+- [ ] Informes de Vivado (`timing.rpt`, `utilization.rpt`): sin logs reales no se
+      puede escribir el lector sin inventar el formato.
+- [ ] Explicar en castellano los errores de GHDL más comunes al sintetizar
+      (`wait for`, `after`, bucles sin límite...): hoy salen en inglés, tal cual.
+- [ ] Ruta crítica: `critical_paths` de `report.json` sale vacío con
+      nextpnr-xilinx; ver si hace falta otra opción.
+
+### 6. `program` — **siguiente**
 
 - `detect` hecho y probado con la PYNQ-Z1; falta `program`, con openFPGALoader por
   defecto. En Zynq la FPGA es el índice 1 de la cadena (`--index-chain 1`; el 0 es
@@ -181,15 +221,15 @@ Pendiente de este hito:
 - [ ] Frecuencias que no son números redondos: un periodo de 83,333 ns da 12 000 048 Hz.
 - [ ] Construir el catálogo tarda ≈8 s (valida 310 tarjetas con el esquema); se
       hace una vez y en segundo plano, pero podría validarse solo al instalar.
-- [ ] Documentación: actualizar la guía y el informe técnico de UFBR (LaTeX) con el
-      hito 4 (`ARCHITECTURE.md` ya lo tiene, con «Cómo agregar un backend»).
+- [ ] Documentación: actualizar la guía y el informe técnico de UFBR (LaTeX) con los
+      hitos 4 y 5 (`ARCHITECTURE.md` ya los tiene, con «Cómo agregar un backend»).
 
 ## Cómo retomar
 
 ```sh
 cd ~/VHDL_learn/VHDLLearn
 git switch ufbr-v0.1
-mvn package                    # 174 tests
+mvn package                    # 180 tests
 ./ufbr boards check            # ✔ boards/pynq-z2.yaml
 ./ufbr boards search basys     # descarga el catálogo la primera vez
 ./ufbr boards list             # incluidas y descargadas

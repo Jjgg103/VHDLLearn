@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vhdllearn.ufbr.backend.Backend;
 import com.vhdllearn.ufbr.backend.Backends;
 import com.vhdllearn.ufbr.backend.BuildPlan;
+import com.vhdllearn.ufbr.backend.BuildReport;
 import com.vhdllearn.ufbr.backend.BuildRequest;
 import com.vhdllearn.ufbr.model.Board;
 import com.vhdllearn.ufbr.tools.ToolInventory;
@@ -248,9 +249,21 @@ class UfbrCliTest {
     /** Backend de prueba: escribe el XDC de verdad y "compila" con /bin/sh. */
     private static final class ShellBackend implements Backend {
         private final String script;
+        private final BuildReport report;
 
         ShellBackend(String script) {
+            this(script, null);
+        }
+
+        /** @param report informe que devuelve, o {@code null} para el de por defecto (sin informes) */
+        ShellBackend(String script, BuildReport report) {
             this.script = script;
+            this.report = report;
+        }
+
+        @Override
+        public BuildReport report(BuildPlan plan, BuildRequest request) {
+            return report == null ? Backend.super.report(plan, request) : report;
         }
 
         @Override
@@ -276,7 +289,7 @@ class UfbrCliTest {
         @Override
         public BuildPlan plan(BuildRequest r) {
             return new BuildPlan("sh", "xc-prueba", r.outDir(),
-                    List.of(new BuildPlan.GeneratedFile("top.xdc", "# xdc\n", "restricciones", true)),
+                    List.of(new BuildPlan.GeneratedFile("top.xdc", "# xdc\n", "restricciones", null)),
                     List.of(new BuildPlan.Step("Todo", List.of("/bin/sh", "-c", script), "todo.log", 30)),
                     "top.bit", List.of());
         }
@@ -310,6 +323,7 @@ class UfbrCliTest {
                 "--boards-dir", "boards", "-o", o.toString()), err());
         assertTrue(out().contains("[1/1] Todo... ✔"), out());
         assertTrue(err().contains("✔ Bitstream listo en"), err());
+        assertTrue(err().contains("sh: nota: este backend todavía no lee sus informes"), err());
         assertEquals("# xdc\n", Files.readString(o.resolve("top.bit")));
     }
 
@@ -321,8 +335,42 @@ class UfbrCliTest {
         assertEquals(UfbrCli.EXIT_FAILURE, runWith(bad, "build", f.toString(), "-b", "pynq-z2", "--no-ghdl",
                 "--boards-dir", "boards"));
         assertTrue(out().contains("[1/1] Todo... ✘"), out());
-        assertTrue(err().contains("✘ Todo: terminó con código 1"), err());
-        assertTrue(err().contains("│ ERROR: Module top not found!"), err());
+        assertTrue(err().contains("Todo: error: Module top not found!"), err());
+        assertTrue(err().contains("✘ Todo: terminó con código 1 (log completo: "), err());
+
+        // Sin líneas de error reconocibles, el final del log.
+        err.reset();
+        Backends crash = new Backends(List.of(new ShellBackend("echo 'Traceback'; echo \"KeyError: 'x'\"; exit 1")),
+                n -> Optional.empty());
+        assertEquals(UfbrCli.EXIT_FAILURE, runWith(crash, "build", f.toString(), "-b", "pynq-z2", "--no-ghdl",
+                "--boards-dir", "boards"));
+        assertTrue(err().contains("Últimas líneas de"), err());
+        assertTrue(err().contains("│ KeyError: 'x'"), err());
+    }
+
+    @Test
+    void buildFallaSiNoCumpleTiempos(@TempDir Path tmp) throws IOException {
+        Path f = Files.writeString(tmp.resolve("top.vhd"), BLINKY);
+        BuildReport slow = new BuildReport(true, List.of(new BuildReport.ClockTiming("clk", "clk", 23.1, 125.0),
+                new BuildReport.ClockTiming("c[3]", null, 700.0, null)),
+                List.of(new BuildReport.Usage("LUT", "SLICE_LUTX", 1003, 106400)), List.of());
+        Backends b = new Backends(List.of(new ShellBackend("touch top.bit", slow)), n -> Optional.empty());
+        assertEquals(UfbrCli.EXIT_FAILURE, runWith(b, "build", f.toString(), "-b", "pynq-z2", "--no-ghdl",
+                "--boards-dir", "boards"));
+        assertTrue(out().matches("(?s).*sysclk \\(clk\\)\\s+necesita 125 MHz, llega a 23,1 MHz  ✘.*"), out());
+        assertTrue(out().matches("(?s).*c\\[3\\]\\s+sin restricción, llega a 700 MHz  ⚠.*"), out());
+        assertTrue(out().matches("(?s).*LUT\\s+1003 de 106400 \\(0,9 %\\).*"), out());
+        assertTrue(err().contains("clk: error: el reloj sysclk (clk) no cumple tiempos"), err());
+        assertTrue(err().contains("c[3]: aviso: 'c[3]' se usa como reloj"), err());
+        assertTrue(err().contains("pero NO cumple tiempos"), err());
+        assertTrue(Files.exists(tmp.resolve("build/pynq-z2/top.bit")));
+
+        out.reset();
+        err.reset();
+        assertEquals(UfbrCli.EXIT_OK, runWith(b, "build", f.toString(), "-b", "pynq-z2", "--no-ghdl",
+                "--boards-dir", "boards", "--allow-timing-fail"), err());
+        assertTrue(err().contains("clk: aviso: el reloj sysclk (clk) no cumple tiempos"), err());
+        assertTrue(err().contains("(aceptado con --allow-timing-fail)"), err());
     }
 
     @Test

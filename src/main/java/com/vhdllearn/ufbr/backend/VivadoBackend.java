@@ -76,10 +76,10 @@ public final class VivadoBackend implements Backend {
                 """.formatted(src, top, top, part, top);
 
         List<BuildPlan.GeneratedFile> files = List.of(
-                new BuildPlan.GeneratedFile(src, r.sourceText(), "copia del diseño", false),
+                new BuildPlan.GeneratedFile(src, r.sourceText(), "copia del diseño", r.source()),
                 new BuildPlan.GeneratedFile(top + ".xdc", xdc.text(),
-                        "restricciones: " + xdc.pins() + " pin(es), " + xdc.clocks() + " reloj(es)", true),
-                new BuildPlan.GeneratedFile("build.tcl", tcl, "script de Vivado", true));
+                        "restricciones: " + xdc.pins() + " pin(es), " + xdc.clocks() + " reloj(es)", null),
+                new BuildPlan.GeneratedFile("build.tcl", tcl, "script de Vivado", null));
 
         Optional<Path> vivado = tools.apply("vivado");
         if (vivado.isEmpty()) {

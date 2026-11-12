@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -30,6 +31,16 @@ import java.util.function.Supplier;
 public final class OpenXc7Backend implements Backend {
 
     public static final String ID = "openxc7";
+
+    static final String REPORT = "report.json";
+
+    /**
+     * fasm2frames de openXC7 2026-09-24 aplica reglas empíricas («glue») que recorren un
+     * {@code set} de Python: con dos candidatas, cuál elige depende de la semilla de hash,
+     * que Python cambia en cada ejecución. El mismo FASM daba unas veces bitstream y otras
+     * {@code KeyError}. Con la semilla fija el resultado es reproducible.
+     */
+    static final String FASM2FRAMES_HASH_SEED = "0";
 
     private static final List<String> TOOLS = List.of("yosys", "nextpnr-xilinx", "fasm2frames", "xc7frames2bit");
 
@@ -127,21 +138,22 @@ public final class OpenXc7Backend implements Backend {
                 """.formatted(src, top, top, top);
 
         List<BuildPlan.GeneratedFile> files = List.of(
-                new BuildPlan.GeneratedFile(src, r.sourceText(), "copia del diseño", false),
+                new BuildPlan.GeneratedFile(src, r.sourceText(), "copia del diseño", r.source()),
                 new BuildPlan.GeneratedFile(top + ".xdc", xdc.text(),
-                        "restricciones: " + xdc.pins() + " pin(es), " + xdc.clocks() + " reloj(es)", true),
-                new BuildPlan.GeneratedFile("synth.ys", ys, "script de yosys", true));
+                        "restricciones: " + xdc.pins() + " pin(es), " + xdc.clocks() + " reloj(es)", null),
+                new BuildPlan.GeneratedFile("synth.ys", ys, "script de yosys", null));
 
         List<BuildPlan.Step> steps = List.of(
                 new BuildPlan.Step("Síntesis (GHDL + yosys)",
                         List.of(tool("yosys", problems), "-m", "ghdl", "-s", "synth.ys"), "synth.log", 1800),
                 new BuildPlan.Step("Colocación y rutado (nextpnr-xilinx)",
                         List.of(tool("nextpnr-xilinx", problems), "--chipdb", chipdb, "--xdc", top + ".xdc",
-                                "--json", top + ".json", "--fasm", top + ".fasm", "--report", "report.json"),
+                                "--json", top + ".json", "--fasm", top + ".fasm", "--report", REPORT),
                         "pnr.log", 3600),
                 new BuildPlan.Step("Frames (fasm2frames)",
                         List.of(tool("fasm2frames", problems), "--part", part, "--db-root", dbRoot,
-                                top + ".fasm", top + ".frames"), "fasm2frames.log", 900),
+                                top + ".fasm", top + ".frames"), "fasm2frames.log", 900,
+                        Map.of("PYTHONHASHSEED", FASM2FRAMES_HASH_SEED)),
                 new BuildPlan.Step("Bitstream (xc7frames2bit)",
                         List.of(tool("xc7frames2bit", problems), "--part_file", dbRoot + "/" + part + "/part.yaml",
                                 "--part_name", part, "--frm_file", top + ".frames", "--output_file", top + ".bit"),
@@ -153,6 +165,49 @@ public final class OpenXc7Backend implements Backend {
                     + " no se inicializa, así que el diseño no puede usar sus relojes ni sus periféricos"));
         }
         return new BuildPlan(ID, part, r.outDir(), files, steps, top + ".bit", problems);
+    }
+
+    /**
+     * Celdas de la serie 7 que se muestran. {@code SLICE_LUTX} cuenta posiciones de
+     * LUT5/LUT6 (dos por LUT6 física), así que el total es el doble de las LUT del
+     * catálogo de Xilinx. {@code PAD} incluye pines que la lógica no puede usar, así que
+     * se da solo el número usado.
+     */
+    static final List<NextpnrReport.Cell> CELLS = List.of(
+            new NextpnrReport.Cell("SLICE_LUTX", "LUT (posiciones LUT5/LUT6)", true, true),
+            new NextpnrReport.Cell("SLICE_FFX", "Biestables", true, true),
+            new NextpnrReport.Cell("CARRY4", "Cadenas de acarreo (CARRY4)", false, true),
+            new NextpnrReport.Cell("RAMB36E1_RAMB36E1", "BRAM de 36 Kb", false, true),
+            new NextpnrReport.Cell("RAMB18E1_RAMB18E1", "BRAM de 18 Kb", false, true),
+            new NextpnrReport.Cell("DSP48E1_DSP48E1", "DSP48E1", false, true),
+            new NextpnrReport.Cell("BUFGCTRL", "Buffers de reloj global (BUFG)", false, true),
+            new NextpnrReport.Cell("PAD", "Pines de E/S", true, false));
+
+    @Override
+    public BuildReport report(BuildPlan plan, BuildRequest request) {
+        return NextpnrReport.read(plan.outDir().resolve(REPORT), request.mapping(), CELLS,
+                LogDiagnostics.ofPlan(plan, false));
+    }
+
+    @Override
+    public List<Problem> knownIssues(BuildPlan plan, BuildPlan.Step failed) {
+        if (!failed.log().equals("fasm2frames.log")) {
+            return List.of();
+        }
+        String log;
+        try {
+            log = Files.readString(plan.outDir().resolve(failed.log()), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException ex) {
+            return List.of();
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("KeyError: '(INT_[LR]_X\\d+Y\\d+)'").matcher(log);
+        if (log.contains("gridinfo_at_tilename") && m.find()) {
+            return List.of(Problem.note(ID, "es un fallo conocido de fasm2frames (openXC7), no de tu diseño: una de"
+                    + " sus reglas empíricas («GFAN_TIE_ROOT_GLUE») apunta a la baldosa " + m.group(1)
+                    + ", que no existe en el chip. Depende de dónde coloca nextpnr la lógica: cambiar un poco el"
+                    + " diseño suele evitarlo. Ver docs/PENDIENTE.md"));
+        }
+        return List.of();
     }
 
     private String tool(String name, List<Problem> problems) {

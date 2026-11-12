@@ -169,10 +169,13 @@ public final class UfbrCli {
                                          Asigna cada bit de la entidad superior a un pin de la tarjeta
                                          (por nombre o con anotaciones -- ufbr: port=... resource=...)
                   build <top.vhd> --board <id> [--backend <id>] [-o <dir>] [--dry-run] [--allow-unverified]
+                        [--allow-timing-fail]
                                          Genera las restricciones y los scripts y compila hasta el
-                                         bitstream (por defecto en <carpeta del VHDL>/build/<tarjeta>).
-                                         --dry-run solo muestra qué haría. Backends: openxc7 (libre,
-                                         serie 7 de Xilinx) y vivado
+                                         bitstream (por defecto en <carpeta del VHDL>/build/<tarjeta>);
+                                         después muestra tiempos y ocupación. Falla si un reloj no
+                                         cumple tiempos, salvo con --allow-timing-fail. --dry-run solo
+                                         muestra qué haría. Backends: openxc7 (libre, serie 7 de
+                                         Xilinx) y vivado
                   detect [--all] [--busdev <bus:dev> --cable <cable>] [--offline]
                                          Lista los USB y marca los adaptadores JTAG; con --busdev lee la
                                          cadena JTAG (openFPGALoader) y propone la tarjeta, buscándola

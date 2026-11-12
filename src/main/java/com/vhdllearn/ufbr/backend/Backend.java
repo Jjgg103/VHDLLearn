@@ -32,4 +32,21 @@ public interface Backend {
 
     /** Planifica la compilación. Los problemas de entorno (falta un programa) van en el plan. */
     BuildPlan plan(BuildRequest request);
+
+    /**
+     * Lee los informes de una compilación que terminó bien. Por defecto, solo los
+     * avisos de los logs: un backend que sabe leer sus informes de tiempos y
+     * ocupación lo sobrescribe.
+     */
+    default BuildReport report(BuildPlan plan, BuildRequest request) {
+        return BuildReport.unavailable(LogDiagnostics.ofPlan(plan, false));
+    }
+
+    /**
+     * Fallos conocidos de las herramientas: si el paso {@code failed} falló por uno,
+     * la explicación (que no es culpa del diseño, cómo evitarlo). Vacío si no se reconoce.
+     */
+    default List<com.vhdllearn.ufbr.board.Problem> knownIssues(BuildPlan plan, BuildPlan.Step failed) {
+        return List.of();
+    }
 }

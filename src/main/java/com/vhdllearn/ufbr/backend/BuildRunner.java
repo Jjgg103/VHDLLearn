@@ -94,8 +94,10 @@ public final class BuildRunner {
         Path log = dir.resolve(s.log());
         try {
             Files.createDirectories(log.getParent());
-            Process p = new ProcessBuilder(s.command()).directory(dir.toFile()).redirectErrorStream(true)
-                    .redirectOutput(log.toFile()).start();
+            ProcessBuilder pb = new ProcessBuilder(s.command()).directory(dir.toFile()).redirectErrorStream(true)
+                    .redirectOutput(log.toFile());
+            pb.environment().putAll(s.env());
+            Process p = pb.start();
             p.getOutputStream().close();
             boolean finished = p.waitFor(s.timeoutSec(), TimeUnit.SECONDS);
             if (!finished) {

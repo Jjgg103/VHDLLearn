@@ -25,11 +25,11 @@ puede instalar en la máquina de desarrollo); el objetivo es un flujo libre
 | C | Catálogo de internet: importador de LiteX-boards, descarga y limpieza de tarjetas | iniciado |
 | R | Reconocimiento en dos pasos: chip por JTAG + tarjeta por USB | **siguiente** |
 | 4 | Backends: restricciones, scripts y compilación (`ufbr build [--dry-run]`): openxc7 (libre) y vivado (sin probar) | ✔ |
-| 5 | Lectura de informes (tiempos, ocupación) | pendiente |
+| 5 | Informes: tiempos de cada reloj, ocupación, errores de GHDL con la línea del VHDL original | ✔ |
 | 6 | `detect` ✔ (CLI y ventana «Conexiones FPGA»); `program` | a medias |
 | 7 | Validación con placas reales | pendiente |
 
-174 tests en verde. Probado con una PYNQ-Z1 real: `detect` la reconoce (2026-11-11) y
+180 tests en verde. Probado con una PYNQ-Z1 real: `detect` la reconoce (2026-11-11) y
 un bitstream del flujo libre funciona en ella (2026-11-12, cargado a mano con
 openFPGALoader); `ufbr build` genera ese mismo bitstream.
 
@@ -102,7 +102,9 @@ Compilar (por defecto en `<carpeta del VHDL>/build/<tarjeta>/`):
 
 ```sh
 ./ufbr build top.vhd --board digilent-pynq-z1 --dry-run   # qué archivos y órdenes, sin hacer nada
-./ufbr build top.vhd --board digilent-pynq-z1             # hasta top.bit (≈5 s un diseño pequeño)
+./ufbr build top.vhd --board digilent-pynq-z1             # hasta top.bit (≈5 s un diseño pequeño),
+                                                          # con tiempos y ocupación; falla si un reloj
+                                                          # no cumple (--allow-timing-fail lo acepta)
 ./ufbr build top.vhd -b pynq-z2 --backend vivado -o out/  # otro backend u otro directorio
 ```
 

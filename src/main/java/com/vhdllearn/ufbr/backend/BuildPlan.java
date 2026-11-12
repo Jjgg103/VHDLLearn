@@ -3,6 +3,7 @@ package com.vhdllearn.ufbr.backend;
 import com.vhdllearn.ufbr.board.Problem;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Qué hará una compilación, sin haber hecho nada todavía: los archivos que se
@@ -26,10 +27,15 @@ public record BuildPlan(String backend, String part, Path outDir, List<Generated
      * @param path        ruta relativa al directorio de compilación
      * @param content     contenido (UTF-8)
      * @param description para qué sirve
-     * @param generated   {@code false} si es una copia de un archivo del usuario
-     *                    (no se muestra en {@code --dry-run})
+     * @param origin      archivo del usuario del que es copia, o {@code null} si lo genera el
+     *                    backend. Las copias no se muestran en {@code --dry-run} y sirven para
+     *                    traducir los errores de las herramientas a la ruta original.
      */
-    public record GeneratedFile(String path, String content, String description, boolean generated) {
+    public record GeneratedFile(String path, String content, String description, Path origin) {
+
+        public boolean generated() {
+            return origin == null;
+        }
     }
 
     /**
@@ -40,12 +46,24 @@ public record BuildPlan(String backend, String part, Path outDir, List<Generated
      *                    encontró, o solo su nombre si no está instalado
      * @param log         archivo, relativo al directorio de compilación, donde queda su salida
      * @param timeoutSec  tiempo máximo
+     * @param env         variables de entorno que se añaden a las heredadas
      */
-    public record Step(String name, List<String> command, String log, long timeoutSec) {
+    public record Step(String name, List<String> command, String log, long timeoutSec, Map<String, String> env) {
+
+        public Step(String name, List<String> command, String log, long timeoutSec) {
+            this(name, command, log, timeoutSec, Map.of());
+        }
     }
 
     public boolean ok() {
         return problems.stream().noneMatch(Problem::isError);
+    }
+
+    /** Copias de archivos del usuario: ruta en el directorio de compilación → original. */
+    public Map<String, Path> sourceCopies() {
+        Map<String, Path> m = new java.util.LinkedHashMap<>();
+        files.stream().filter(f -> !f.generated()).forEach(f -> m.put(f.path(), f.origin()));
+        return m;
     }
 
     public Path bitstreamPath() {

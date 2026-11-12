@@ -14,7 +14,7 @@ las descargadas que dejan de usarse, salvo las que se marcan para mantener. Es i
 puede instalar en la máquina de desarrollo); el objetivo es un flujo libre
 (GHDL → yosys → nextpnr → openFPGALoader). Ver `docs/ARCHITECTURE.md`.
 
-## Estado (rama `ufbr-v0.1`, 2026-11-11)
+## Estado (rama `ufbr-v0.1`, 2026-11-12)
 
 | Hito | Qué | Estado |
 |---|---|---|
@@ -24,12 +24,14 @@ puede instalar en la máquina de desarrollo); el objetivo es un flujo libre
 | 3 | Mapeo de puertos a pines: convenciones, anotaciones, confianza (`ufbr map`) | ✔ |
 | C | Catálogo de internet: importador de LiteX-boards, descarga y limpieza de tarjetas | iniciado |
 | R | Reconocimiento en dos pasos: chip por JTAG + tarjeta por USB | **siguiente** |
-| 4 | Backends: generar restricciones y compilar (`ufbr build --dry-run`) | pendiente |
-| 5 | Ejecución y lectura de informes | pendiente |
+| 4 | Backends: restricciones, scripts y compilación (`ufbr build [--dry-run]`): openxc7 (libre) y vivado (sin probar) | ✔ |
+| 5 | Lectura de informes (tiempos, ocupación) | pendiente |
 | 6 | `detect` ✔ (CLI y ventana «Conexiones FPGA»); `program` | a medias |
 | 7 | Validación con placas reales | pendiente |
 
-156 tests en verde. **Nada se ha probado aún en una placa real.**
+174 tests en verde. Probado con una PYNQ-Z1 real: `detect` la reconoce (2026-11-11) y
+un bitstream del flujo libre funciona en ella (2026-11-12, cargado a mano con
+openFPGALoader); `ufbr build` genera ese mismo bitstream.
 
 ## Compilar y ejecutar
 
@@ -96,11 +98,22 @@ anotaciones en el VHDL:
 rojo : out std_logic;   -- ufbr: resource=led4.r
 ```
 
+Compilar (por defecto en `<carpeta del VHDL>/build/<tarjeta>/`):
+
+```sh
+./ufbr build top.vhd --board digilent-pynq-z1 --dry-run   # qué archivos y órdenes, sin hacer nada
+./ufbr build top.vhd --board digilent-pynq-z1             # hasta top.bit (≈5 s un diseño pequeño)
+./ufbr build top.vhd -b pynq-z2 --backend vivado -o out/  # otro backend u otro directorio
+```
+
+Las herramientas se buscan en el `PATH` y, si no están, en los paquetes de apio
+(`~/.apio/packages/{oss-cad-suite,openxc7}/bin`): no hace falta `source`.
+
 Previsto:
 
 ```sh
-./ufbr build top.vhd --board pynq-z2 [--dry-run] [--program] [--allow-unverified]
-./ufbr program build/top_pynq-z2/top.bit --board pynq-z2
+./ufbr program build/digilent-pynq-z1/top.bit --board digilent-pynq-z1
+./ufbr build top.vhd --board digilent-pynq-z1 --program
 ```
 
 ## GUI: ventana «Conexiones FPGA»

@@ -41,6 +41,8 @@ public record ExternalTool(String executable, Role role, List<String> versionArg
             new ExternalTool("nextpnr-xilinx", Role.PLACE_AND_ROUTE, List.of("--version"), "Xilinx 7-series (openXC7)"),
             new ExternalTool("icepack", Role.BITSTREAM, List.of(), "Lattice iCE40 (IceStorm)"),
             new ExternalTool("ecppack", Role.BITSTREAM, List.of(), "Lattice ECP5 (Trellis)"),
+            new ExternalTool("fasm2frames", Role.BITSTREAM, List.of(), "Xilinx 7-series (Project X-Ray, openXC7)"),
+            new ExternalTool("xc7frames2bit", Role.BITSTREAM, List.of(), "Xilinx 7-series (Project X-Ray, openXC7)"),
             new ExternalTool("openFPGALoader", Role.PROGRAMMER, List.of("--Version"), "programador universal"),
             new ExternalTool("vivado", Role.VENDOR_SUITE, List.of("-version"), "AMD/Xilinx"),
             new ExternalTool("quartus_sh", Role.VENDOR_SUITE, List.of("--version"), "Intel/Altera"),

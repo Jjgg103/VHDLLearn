@@ -4,6 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vhdllearn.ufbr.backend.Backend;
+import com.vhdllearn.ufbr.backend.Backends;
+import com.vhdllearn.ufbr.backend.BuildPlan;
+import com.vhdllearn.ufbr.backend.BuildRequest;
+import com.vhdllearn.ufbr.model.Board;
 import com.vhdllearn.ufbr.tools.ToolInventory;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -11,6 +16,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -22,10 +28,14 @@ class UfbrCliTest {
 
     /** Solo "ghdl" está "instalado" y no se lanza ningún proceso. */
     private int run(String... args) {
+        return runWith(Backends.standard(n -> Optional.empty()), args);
+    }
+
+    private int runWith(Backends backends, String... args) {
         ToolInventory inv = new ToolInventory(
                 name -> name.equals("ghdl") ? Optional.of(Path.of("/fake/ghdl")) : Optional.empty(), false);
         return new UfbrCli(new PrintStream(out, true, StandardCharsets.UTF_8),
-                new PrintStream(err, true, StandardCharsets.UTF_8), inv).run(args);
+                new PrintStream(err, true, StandardCharsets.UTF_8), inv).withBackends(backends).run(args);
     }
 
     private String out() {
@@ -56,7 +66,7 @@ class UfbrCliTest {
 
     @Test
     void comandoPendienteLoDiceClaramente() {
-        assertEquals(UfbrCli.EXIT_NOT_IMPLEMENTED, run("build", "top.vhd", "--board", "pynq-z2"));
+        assertEquals(UfbrCli.EXIT_NOT_IMPLEMENTED, run("program", "top.bit", "--board", "pynq-z2"));
         assertTrue(err().contains("todavía no está implementado"));
     }
 
@@ -222,6 +232,115 @@ class UfbrCliTest {
     void portsErroresDeUso(@TempDir Path tmp) {
         assertEquals(UfbrCli.EXIT_USAGE, run("ports"));
         assertEquals(UfbrCli.EXIT_FAILURE, run("ports", tmp.resolve("no-existe.vhd").toString()));
+    }
+
+
+    // ------------------------------------------------------------------- build
+
+    private static final String BLINKY = """
+            library ieee; use ieee.std_logic_1164.all;
+            entity top is
+              port (clk : in std_logic; led : out std_logic_vector(1 downto 0));
+            end;
+            architecture a of top is begin led <= (others => clk); end;
+            """;
+
+    /** Backend de prueba: escribe el XDC de verdad y "compila" con /bin/sh. */
+    private static final class ShellBackend implements Backend {
+        private final String script;
+
+        ShellBackend(String script) {
+            this.script = script;
+        }
+
+        @Override
+        public String id() {
+            return "sh";
+        }
+
+        @Override
+        public String description() {
+            return "pruebas";
+        }
+
+        @Override
+        public Optional<String> unsupported(Board board) {
+            return Optional.empty();
+        }
+
+        @Override
+        public List<String> requiredTools() {
+            return List.of();
+        }
+
+        @Override
+        public BuildPlan plan(BuildRequest r) {
+            return new BuildPlan("sh", "xc-prueba", r.outDir(),
+                    List.of(new BuildPlan.GeneratedFile("top.xdc", "# xdc\n", "restricciones", true)),
+                    List.of(new BuildPlan.Step("Todo", List.of("/bin/sh", "-c", script), "todo.log", 30)),
+                    "top.bit", List.of());
+        }
+    }
+
+    @Test
+    void buildDryRunMuestraElPlanSinEscribirNada(@TempDir Path tmp) throws IOException {
+        Path f = Files.writeString(tmp.resolve("top.vhd"), BLINKY);
+        assertEquals(UfbrCli.EXIT_FAILURE, run("build", f.toString(), "--board", "pynq-z2", "--no-ghdl",
+                "--boards-dir", "boards", "--dry-run"));
+        String s = out();
+        assertTrue(s.contains("Backend:    openxc7"), s);
+        assertTrue(s.contains("Directorio: " + tmp.resolve("build/pynq-z2")), s);
+        assertTrue(s.contains("1. Síntesis (GHDL + yosys)  → synth.log"), s);
+        assertTrue(s.contains("     yosys -m ghdl -s synth.ys"), s);
+        assertTrue(s.contains("──── top.xdc ────"), s);
+        assertTrue(s.contains("create_clock -period 8 -name sysclk [get_ports {clk}]"), s);
+        assertFalse(s.contains("──── src/top.vhd"), s);
+        // Sin herramientas instaladas el plan se enseña igual, con los errores.
+        assertTrue(err().contains("openxc7: error: falta yosys"), err());
+        assertTrue(err().contains("la compilación no se podría hacer"), err());
+        assertFalse(Files.exists(tmp.resolve("build")));
+    }
+
+    @Test
+    void buildEjecutaElPlan(@TempDir Path tmp) throws IOException {
+        Path f = Files.writeString(tmp.resolve("top.vhd"), BLINKY);
+        Path o = tmp.resolve("salida con espacio");
+        Backends ok = new Backends(List.of(new ShellBackend("cat top.xdc > top.bit")), n -> Optional.empty());
+        assertEquals(UfbrCli.EXIT_OK, runWith(ok, "build", f.toString(), "-b", "pynq-z2", "--no-ghdl",
+                "--boards-dir", "boards", "-o", o.toString()), err());
+        assertTrue(out().contains("[1/1] Todo... ✔"), out());
+        assertTrue(err().contains("✔ Bitstream listo en"), err());
+        assertEquals("# xdc\n", Files.readString(o.resolve("top.bit")));
+    }
+
+    @Test
+    void buildEnseñaElFinalDelLogSiFalla(@TempDir Path tmp) throws IOException {
+        Path f = Files.writeString(tmp.resolve("top.vhd"), BLINKY);
+        Backends bad = new Backends(List.of(new ShellBackend("echo 'ERROR: Module top not found!'; exit 1")),
+                n -> Optional.empty());
+        assertEquals(UfbrCli.EXIT_FAILURE, runWith(bad, "build", f.toString(), "-b", "pynq-z2", "--no-ghdl",
+                "--boards-dir", "boards"));
+        assertTrue(out().contains("[1/1] Todo... ✘"), out());
+        assertTrue(err().contains("✘ Todo: terminó con código 1"), err());
+        assertTrue(err().contains("│ ERROR: Module top not found!"), err());
+    }
+
+    @Test
+    void buildNoPlanificaSiElMapeoFalla(@TempDir Path tmp) throws IOException {
+        Path f = Files.writeString(tmp.resolve("top.vhd"), "entity top is port (btn : out bit_vector(3 downto 0)); end;\n");
+        assertEquals(UfbrCli.EXIT_FAILURE, run("build", f.toString(), "-b", "pynq-z2", "--no-ghdl",
+                "--boards-dir", "boards", "--dry-run"));
+        assertFalse(out().contains("Backend:"), out());
+        assertTrue(err().contains("'btn' es una salida"), err());
+        assertTrue(err().contains("no se compila"), err());
+    }
+
+    @Test
+    void buildErroresDeUso(@TempDir Path tmp) throws IOException {
+        Path f = Files.writeString(tmp.resolve("top.vhd"), BLINKY);
+        assertEquals(UfbrCli.EXIT_USAGE, run("build", f.toString()));
+        assertEquals(UfbrCli.EXIT_USAGE, run("build", f.toString(), "-b", "pynq-z2", "--backend", "quartus"));
+        assertTrue(err().contains("backend desconocido 'quartus'; hay: openxc7, vivado"), err());
     }
 
 }

@@ -2,21 +2,14 @@ package com.vhdllearn.ufbr.cli;
 
 import com.vhdllearn.ufbr.board.BoardRepository;
 import com.vhdllearn.ufbr.store.BoardService;
-import com.vhdllearn.ufbr.store.LitexCatalog;
 import com.vhdllearn.ufbr.board.Problem;
 import com.vhdllearn.ufbr.hdl.HdlAnalyzer;
 import com.vhdllearn.ufbr.hdl.TopLevel;
-import com.vhdllearn.ufbr.mapping.Annotation;
-import com.vhdllearn.ufbr.mapping.Mapper;
 import com.vhdllearn.ufbr.mapping.Mapping;
 import com.vhdllearn.ufbr.model.Board;
 import com.vhdllearn.ufbr.model.Clock;
-import java.io.IOException;
 import java.io.PrintStream;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -51,58 +44,18 @@ final class MapCommand {
         }
         String boardId = a.option("board").or(() -> a.option("b"))
                 .orElseThrow(() -> new Args.UsageException("falta --board <id> (ufbr boards list)"));
-        Path file = Path.of(a.positional.getFirst());
-        String src;
-        try {
-            src = Files.readString(file, StandardCharsets.UTF_8);
-        } catch (IOException ex) {
-            err.println("ufbr: no se pudo leer " + file + ": " + ex.getMessage());
+        Optional<DesignLoader.Loaded> loaded = new DesignLoader(out, err, boards, analyzers, services)
+                .load(Path.of(a.positional.getFirst()), boardId, DesignLoader.Options.of(a));
+        if (loaded.isEmpty()) {
             return UfbrCli.EXIT_FAILURE;
         }
-
-        BoardRepository repo = boards.apply(a.option("boards-dir"));
-        Optional<BoardRepository.Entry> entry = repo.find(boardId);
-        if (entry.isEmpty() && a.option("boards-dir").isEmpty()) {
-            entry = fromCatalog(boardId, a.flag("offline"), repo);
-        }
-        if (entry.isEmpty()) {
-            err.println("ufbr: no existe la tarjeta '" + boardId + "'. Disponibles: " + String.join(", ", repo.ids())
-                    + " (ufbr boards search <texto> busca en el catálogo de internet)");
-            return UfbrCli.EXIT_FAILURE;
-        }
-        if (a.option("boards-dir").isEmpty()) {
-            try {
-                List<String> removed = services.apply(true).use(boardId);
-                if (!removed.isEmpty()) {
-                    out.println("Desinstaladas las tarjetas descargadas que ya no se usan: " + String.join(", ", removed)
-                            + " (ufbr boards keep <id> las conserva).");
-                }
-            } catch (IOException ex) {
-                err.println("ufbr: aviso: no se pudo actualizar " + BoardService.dataDir() + ": " + ex.getMessage());
-            }
-        }
-        if (entry.get().result().board().isEmpty() || !entry.get().result().ok()) {
-            err.println("ufbr: la descripción de '" + boardId + "' tiene errores (ufbr boards check " + boardId + "):");
-            entry.get().result().errors().forEach(p -> err.println("  " + p));
-            return UfbrCli.EXIT_FAILURE;
-        }
-        Board board = entry.get().result().board().get();
-
-        String loc = file.toString();
-        HdlAnalyzer.Analysis hdl = analyzers.apply(a.flag("no-ghdl")).analyze(src, loc);
-        List<Problem> problems = new ArrayList<>(hdl.problems());
-        Annotation.Parsed ann = Annotation.parse(src, loc);
-        problems.addAll(ann.problems());
-
-        Mapping mapping = null;
-        if (hdl.top().isPresent()) {
-            mapping = Mapper.map(hdl.top().get(), board, ann.annotations(), loc,
-                    new Mapper.Options(a.flag("allow-unverified")));
-            problems.addAll(mapping.problems());
-        }
+        Board board = loaded.get().board();
+        Path file = loaded.get().file();
+        Mapping mapping = loaded.get().mapping();
+        List<Problem> problems = loaded.get().problems();
         long errors = problems.stream().filter(Problem::isError).count();
         if (mapping != null && errors == 0) {
-            print(board, hdl.top().get(), mapping, file);
+            print(board, loaded.get().top(), mapping, file);
         }
 
         for (Problem p : problems) {
@@ -150,25 +103,5 @@ final class MapCommand {
     private static String mhz(long hz) {
         String s = String.format(java.util.Locale.ROOT, "%.6f", hz / 1e6);
         return s.replaceAll("0+$", "").replaceAll("\\.$", "").replace('.', ',');
-    }
-
-    /**
-     * Si la tarjeta está en el catálogo ya descargado, la instala. No descarga el
-     * catálogo: eso se hace con {@code detect} o {@code boards search}.
-     */
-    private Optional<BoardRepository.Entry> fromCatalog(String id, boolean offline, BoardRepository repo) {
-        BoardService svc = services.apply(offline);
-        Optional<LitexCatalog.Entry> e = svc.catalog().flatMap(c -> c.find(id));
-        if (e.isEmpty() || offline) {
-            return Optional.empty();
-        }
-        try {
-            out.println("Descargando la tarjeta " + id + " de " + LitexCatalog.REPOSITORY + "...");
-            svc.install(id, false);
-        } catch (IOException ex) {
-            err.println("ufbr: no se pudo instalar " + id + ": " + ex.getMessage());
-            return Optional.empty();
-        }
-        return repo.find(id);
     }
 }

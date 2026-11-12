@@ -8,9 +8,9 @@ Es un proyecto **independiente del fabricante**. Vivado, Quartus o Gowin son
 backends opcionales; el objetivo a largo plazo es un flujo completamente libre
 (GHDL → yosys → nextpnr → generador de bitstream → openFPGALoader).
 
-> Estado: hitos 0 (infraestructura) y 1 (modelo, esquema, importador XDC y
-> PYNQ-Z2). Las secciones marcadas *(pendiente)* se completan en los hitos
-> siguientes.
+> Estado (2026-11-12): hitos 0 a 4 (modelo, citas, parser, mapeo, compilación),
+> catálogo de LiteX-boards y `detect`. Las secciones marcadas *(pendiente)* se
+> completan en los hitos siguientes.
 
 ## Módulos
 
@@ -26,13 +26,14 @@ Todo vive en `com.vhdllearn.ufbr`, dentro del repositorio de VHDLLearn, pero
 | `ufbr.importer` | `Importer` (interfaz), `XdcImporter`, stubs `PendingImporter` (PDF, board files de Vivado) |
 | `ufbr.litex` | `Py` (lector de un subconjunto de Python, sin ejecutar nada), `LitexImporter` (plataforma de LiteX-boards → `Board`), `PartSplit` (part → dispositivo, encapsulado, velocidad) |
 | `ufbr.store` | `Fetcher` (HTTPS con el cliente de Java), `LitexCatalog` (índice de LiteX-boards), `BoardStore` (tarjetas descargadas, «mantener», limpieza), `BoardService` (fachada para el CLI y la GUI) |
-| `ufbr.tools` | Catálogo neutral de herramientas externas e inventario (`ufbr doctor`) |
+| `ufbr.tools` | Catálogo neutral de herramientas externas, inventario (`ufbr doctor`) y `ToolLocator` (PATH + paquetes de apio) |
 | `ufbr.hdl` | `HdlAnalyzer` (VHDL → `TopLevel`: entidad superior, genéricos y puertos con dirección y ancho; valida con GHDL si está) |
 | `ufbr.mapping` | `Annotation` (comentarios `-- ufbr:`), `Mapper` (convenciones, reglas de dirección, confianza y pines compartidos) y `Mapping` (un `Assignment` por bit) |
-| `ufbr.cli` | `UfbrCli` y subcomandos (`boards`, `import`, `ports`, `map`, `detect`, `doctor`) |
+| `ufbr.cli` | `UfbrCli` y subcomandos (`boards`, `import`, `ports`, `map`, `build`, `detect`, `doctor`); `DesignLoader` es lo común a `map` y `build` |
 | `util` | `Executables` (buscar programas) y `ProcessRunner` (ejecutar con tiempo límite); los comparte `ghdl.GhdlRunner` |
 | `ufbr.hw` | `UsbScanner` (lee `/sys/bus/usb/devices`, sin permisos), `OpenFpgaLoader` (catálogos `--list-cables`/`--list-fpga` y `--detect`), `BoardRecognizer` (chip → tarjetas candidatas), `KnownProbes` (`~/.config/ufbr/probes.json`) |
-| *(pendiente)* `ufbr.backend` | Backends y programación |
+| `ufbr.backend` | `Backend` (interfaz), `BuildPlan` (archivos + pasos), `BuildRunner` (escribe y ejecuta), `XdcWriter`, `OpenXc7Backend` + `OpenXc7Package`, `VivadoBackend`, `Backends` (elección) |
+| *(pendiente)* programación | `ufbr program` con openFPGALoader (hito 6) |
 
 ## Modelo de datos
 
@@ -324,4 +325,58 @@ paso 3. Si no está:
 6. `ufbr boards check <id>` tiene que dar 0 errores. Añade un test como
    `PynqZ2BoardTest`, con su golden contra el importador.
 
-## Cómo agregar un backend *(pendiente: hito 4)*
+## Compilación (`ufbr.backend`)
+
+`ufbr build` = `DesignLoader` (VHDL → tarjeta → `TopLevel` → `Mapping`, igual que
+`map`) + un `Backend` que **planifica** + `BuildRunner` que **ejecuta**.
+
+- **`BuildPlan`**: archivos a escribir (rutas relativas al directorio de
+  compilación) y pasos (programa, argumentos, log, tiempo máximo), más los
+  problemas. `--dry-run` imprime el plan y el contenido de los archivos
+  generados, sin escribir nada. Los problemas de entorno (falta un programa o la
+  chipdb) van en el plan: el plan se enseña igual, con los nombres a secas.
+- **`BuildRunner`**: crea el directorio, borra el bitstream anterior, escribe los
+  archivos y ejecuta los pasos en ese directorio; la salida de cada paso va
+  entera a su log. Se para en el primero que falla y el CLI enseña las últimas 15
+  líneas. No interpreta informes (hito 5).
+- **Elección** (`Backends`): `--backend <id>`, o el primero que sirve para la
+  tarjeta y tiene sus programas; si ninguno los tiene, el primero que sirve. Los
+  libres van primero.
+- **Nombres**: el VHDL se copia a `src/` con un nombre sin espacios
+  (`Sources.safeName`), porque los scripts de yosys no admiten comillas. La
+  entidad y los puertos se usan tal como están declarados: el plugin de GHDL para
+  yosys conserva las mayúsculas (`Top`, `LED[0]`).
+
+### `openxc7` (serie 7 de Xilinx, libre)
+
+`yosys -m ghdl -s synth.ys` (`ghdl --std=08`, `synth_xilinx -flatten -abc9 -arch
+xc7`) → `nextpnr-xilinx --chipdb --xdc --json --fasm --report report.json` →
+`fasm2frames --part --db-root` → `xc7frames2bit`. El part se compone con
+`device` + `package` + `speed_grade` (`XilinxPart`), no con `part`, porque LiteX
+lo escribe con guiones (`xc7z020-clg400-1`). `OpenXc7Package` lee
+`XILINX-PARTS-INDEX.json` del paquete de apio: directorio de Project X-Ray de
+cada part, qué chipdb necesita y si la release la publica; si falta, el error
+da la URL de descarga. Comprobado con una PYNQ-Z1: el bitstream es idéntico,
+salvo la fecha de la cabecera, al que se cargó a mano y funcionó.
+
+### `vivado` (opcional, sin probar)
+
+Tcl de modo no proyecto: `read_vhdl -vhdl2008`, `read_xdc`, `synth_design`,
+`opt_design`, `place_design`, `route_design`, informes y `write_bitstream`. No
+se ha ejecutado nunca (no hay Vivado en la máquina de desarrollo); el plan lo dice.
+
+## Cómo agregar un backend
+
+1. Implementa `Backend` en `ufbr.backend`: `id()`, `description()`,
+   `unsupported(Board)` (el motivo, o vacío), `requiredTools()` y `plan(...)`.
+2. En `plan`, genera las restricciones en el formato de la herramienta a partir
+   de `request.mapping()`: un pin y estándar por `Assignment`, un reloj por cada
+   `Assignment` con `clock()`. Para XDC ya está `XdcWriter`; para PCF, LPF o CST,
+   escribe un `XxxWriter` análogo, con la cita de cada pin en un comentario.
+3. Copia el VHDL con `Sources.safeName` y usa rutas relativas al directorio de
+   compilación. Resuelve cada programa con el localizador recibido; si falta,
+   añade un error al plan y deja su nombre a secas.
+4. Pon los errores de entorno y las limitaciones en `problems` (error, aviso o nota).
+5. Regístralo en `Backends.standard`, después de los libres si es de fabricante.
+6. Añade un test como `BackendTest.openxc7PlanCompleto`, con herramientas falsas
+   (`/fake/bin/...`) y, si hace falta, un paquete falso en un `@TempDir`.

@@ -16,9 +16,16 @@ se identifica el **chip**; los pines tienen que salir de una base de datos.
 «Cualquier tarjeta» significa en la práctica «cualquier tarjeta de una base
 grande que se llena sola», y para las que no estén, al menos reconocer el chip.
 
-## Estado al 2026-11-11
+## Estado al 2026-11-12
 
-Rama `ufbr-v0.1`, 156 tests en verde.
+Rama `ufbr-v0.1`, 174 tests en verde.
+
+- **Hito 4 cerrado (2026-11-12)**: `ufbr build [--dry-run]` con los backends
+  `openxc7` (libre; genera para la PYNQ-Z1 el mismo bitstream que funcionó en la
+  placa, salvo la fecha de la cabecera) y `vivado` (Tcl sin probar). Las
+  herramientas se encuentran también en los paquetes de apio, sin `source`.
+- **Placa desconectada** desde el 2026-11-12: al terminar los hitos 5 y 6, ensayar
+  el ciclo completo con la PYNQ-Z1 (`ufbr build ... --program`).
 
 - Hitos 0 a 3 cerrados (modelo de tarjeta, citas con SHA-256, parser de VHDL,
   mapeo de puertos a pines). Detalles en `ufbr_guia_tecnica.pdf` y
@@ -131,21 +138,34 @@ Pendiente:
 - [ ] Respuesta graduada: «es esta tarjeta», «es una de estas», «solo sé el chip».
       Con solo el chip, sintetizar igual y avisar de que faltan los pines.
 
-### 4. Generación + `--dry-run`
+### 4. Generación + `--dry-run` — **cerrado el 2026-11-12**
 
-- Interfaz `Backend`; cada backend genera sus restricciones (XDC, PCF, LPF, CST).
-- Primero el backend abierto (GHDL → yosys → nextpnr), luego Vivado (Tcl non-project).
-- `read_vhdl -vhdl2008`, para coincidir con `ghdl --std=08`.
-- Las tarjetas de LiteX traen `IOStandard("3.3-V LVTTL")` en Intel: el esquema ya
-  admite espacios, puntos y guiones en el estándar.
+Hecho: `ufbr.backend` (`Backend`, `BuildPlan`, `BuildRunner`, `XdcWriter`),
+backends `openxc7` y `vivado`, `ufbr build`, `ToolLocator`.
 
-### 5. Ejecución y lectura de los informes
+Pendiente de este hito:
+- [ ] Backends libres para iCE40 (yosys `synth_ice40` + nextpnr-ice40 + icepack, PCF),
+      ECP5 (nextpnr-ecp5 + ecppack, LPF) y Gowin (nextpnr-himbaechel, CST). Las
+      herramientas ya están en oss-cad-suite; falta tarjeta para probarlos.
+- [ ] Descargar la chipdb de openXC7 que falte (hoy el error da la URL y la huella
+      está en `XILINX-PARTS-INDEX.json`), igual que las tarjetas: bajo demanda.
+- [ ] Varios archivos VHDL (hoy solo el de la entidad superior).
+- [ ] Las tarjetas de LiteX traen `IOStandard("3.3-V LVTTL")` en Intel: el esquema ya
+      admite espacios, puntos y guiones en el estándar; tenerlo en cuenta en el
+      backend de Quartus.
 
-- Contrastar el parser de logs con logs reales.
+### 5. Lectura de los informes — **siguiente**
+
+- nextpnr-xilinx ya escribe `report.json` (tiempos y ocupación): leerlo y decir si
+  se cumplen los tiempos de cada reloj (hoy solo se mira el código de salida).
+- Errores de yosys/GHDL con `archivo:línea` del VHDL original, no de la copia en `src/`.
+- Contrastar el parser con logs reales.
 
 ### 6. `program`
 
-- `detect` hecho (sin placa); falta `program`, con openFPGALoader por defecto.
+- `detect` hecho y probado con la PYNQ-Z1; falta `program`, con openFPGALoader por
+  defecto. En Zynq la FPGA es el índice 1 de la cadena (`--index-chain 1`; el 0 es
+  el ARM). `build --program`.
 - IDCODE de una fuente citada (`openFPGALoader --list-fpga`), nunca de memoria.
 
 ### 7. Validación con placas reales
@@ -161,18 +181,19 @@ Pendiente:
 - [ ] Frecuencias que no son números redondos: un periodo de 83,333 ns da 12 000 048 Hz.
 - [ ] Construir el catálogo tarda ≈8 s (valida 310 tarjetas con el esquema); se
       hace una vez y en segundo plano, pero podría validarse solo al instalar.
-- [ ] Documentación: actualizar la guía y el informe técnico de UFBR con el
-      catálogo; completar en `docs/ARCHITECTURE.md` «Cómo agregar un backend».
+- [ ] Documentación: actualizar la guía y el informe técnico de UFBR (LaTeX) con el
+      hito 4 (`ARCHITECTURE.md` ya lo tiene, con «Cómo agregar un backend»).
 
 ## Cómo retomar
 
 ```sh
 cd ~/VHDL_learn/VHDLLearn
 git switch ufbr-v0.1
-mvn package                    # 156 tests
+mvn package                    # 174 tests
 ./ufbr boards check            # ✔ boards/pynq-z2.yaml
 ./ufbr boards search basys     # descarga el catálogo la primera vez
 ./ufbr boards list             # incluidas y descargadas
+./ufbr build top.vhd -b digilent-pynq-z1 --dry-run
 ```
 
 Las tarjetas descargadas y el catálogo están en `~/.local/share/ufbr/`

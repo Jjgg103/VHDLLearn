@@ -1,6 +1,5 @@
 package com.vhdllearn.ufbr.tools;
 
-import com.vhdllearn.util.Executables;
 import com.vhdllearn.util.ProcessRunner;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -30,7 +29,7 @@ public final class ToolInventory {
     private final boolean queryVersions;
 
     public ToolInventory() {
-        this(Executables::find, true);
+        this(ToolLocator.standard(), true);
     }
 
     /** Para pruebas: localizador inyectado y opción de no lanzar procesos. */

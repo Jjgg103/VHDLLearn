@@ -1,8 +1,7 @@
 package com.vhdllearn.ufbr.hw;
 
-import com.vhdllearn.util.Executables;
+import com.vhdllearn.ufbr.tools.ToolLocator;
 import com.vhdllearn.util.ProcessRunner;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -85,23 +84,11 @@ public final class OpenFpgaLoader {
     /**
      * Busca openFPGALoader: {@code -DopenFPGALoader.path}, la variable
      * {@code OPENFPGALOADER}, el {@code PATH} y, por último, las instalaciones
-     * habituales de oss-cad-suite (apio o descomprimida a mano), porque la GUI
+     * habituales de oss-cad-suite ({@link ToolLocator}), porque la GUI
      * lanzada desde el escritorio o el IDE no hereda el {@code PATH} de la terminal.
      */
     public static Optional<OpenFpgaLoader> locate() {
-        Optional<Path> p = Executables.find("openFPGALoader");
-        if (p.isEmpty()) {
-            String home = System.getProperty("user.home");
-            for (Path dir : List.of(Path.of(home, ".apio/packages/oss-cad-suite/bin"),
-                    Path.of(home, "oss-cad-suite/bin"), Path.of("/opt/oss-cad-suite/bin"))) {
-                Path exe = dir.resolve("openFPGALoader");
-                if (Files.isExecutable(exe)) {
-                    p = Optional.of(exe);
-                    break;
-                }
-            }
-        }
-        return p.map(OpenFpgaLoader::new);
+        return ToolLocator.standard().apply("openFPGALoader").map(OpenFpgaLoader::new);
     }
 
     public Path executable() {

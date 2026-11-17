@@ -696,8 +696,43 @@ antes de aplicar}.
 
 La tarjeta conectada ese día era una \textbf{Digilent Arty Z7-20} (serie
 \texttt{003017A700C3}), no la PYNQ-Z1: la reconoció y la recordó el usuario. Su part en LiteX
-no está verificado, así que \texttt{build} necesita \texttt{--allow-unverified}; la cadena
-JTAG da el mismo chip (IDCODE \texttt{0x03727093}, xc7z020).
+no estaba verificado, así que \texttt{build} necesitaba \texttt{--allow-unverified} (se
+resolvió después; ver la sección siguiente); la cadena JTAG da el mismo chip (IDCODE
+\texttt{0x03727093}, xc7z020).
+
+\subsection{Part de la Arty Z7-20 verificado (17 de noviembre, tarde)}
+
+La Arty Z7-20 venía del catálogo de LiteX, que da el part en tres trozos de código
+(\texttt{digilent\_arty\_z7.py}, líneas 269, 271 y 278): UFBR lo marcaba \texttt{inferred}, y
+\texttt{build} pedía \texttt{--allow-unverified}. A petición del usuario se verificó con
+fuentes oficiales de Digilent y, a elección suya, se hizo una \textbf{tarjeta oficial} en
+\archivo{boards/}, como la PYNQ-Z2:
+
+\begin{itemize}
+  \item \textbf{Fuentes} (licencia MIT, fijadas a un commit, con SHA-256): el XDC master
+    (\texttt{Digilent/digilent-xdc}, \commit{00a3404}) y los board files de Vivado, revisión
+    A.0 (\texttt{Digilent/vivado-boards}, \archivo{board.xml} en \commit{3f67d8f} y
+    \archivo{part0\_pins.xml} en \commit{2b95c5c}). \textbf{\archivo{board.xml}, línea 32}:
+    \texttt{part\_name="xc7z020clg400-1"}. El IDCODE leído en la placa (\texttt{0x03727093},
+    xc7z020) concuerda con el dispositivo; el encapsulado y la velocidad solo los da el
+    documento.
+  \item \textbf{Pines} importados del XDC con \texttt{ufbr import}: 1 reloj, 99 recursos y
+    131 pines, 127 \texttt{documented}; los 4 \texttt{netic20\_*} no tienen estándar en el
+    XDC y quedan \texttt{unknown}. Los 69 pines de \archivo{part0\_pins.xml} coinciden con el
+    mismo estándar, y los 50 de la versión de LiteX coinciden pin a pin (\texttt{user\_led[0]}
+    = \texttt{led[0]} = R14, \texttt{rgb\_led0} = \texttt{led4}): lo probado ese día en la
+    placa usaba los mismos pines físicos.
+  \item \textbf{Nombres}: los de Digilent (\texttt{clk}, \texttt{led}, \texttt{sw},
+    \texttt{btn}, \texttt{led4}, \texttt{led5}, Pmod \texttt{ja\_p}/\texttt{ja\_n}\ldots),
+    con el número de LED de la serigrafía (\texttt{Sch=LED4\_B}). Al tener el mismo id, la
+    tarjeta incluida tapa la descargada de LiteX, y el adaptador recordado sigue valiendo.
+  \item \textbf{Regla del validador}: los índices de un vector tenían que ir de~0 a~$n-1$.
+    Digilent numera los Pmod de esta placa del~1 al~4 (JA1..JA4); ahora basta con que sean
+    consecutivos. No hay ambigüedad, porque el bit~$i$ del puerto va al pin de índice~$i$.
+  \item \textbf{Comprobado}: el ejemplo de 7 segmentos, adaptado a la tarjeta nueva
+    (\texttt{led[3..0] + led4.b/g/r + led5.b/g/r}), compila \emph{sin}
+    \texttt{--allow-unverified} (\texttt{clk} llega a 259,8~MHz).
+\end{itemize}
 
 \subsection{Historial de commits}
 
@@ -733,6 +768,7 @@ JTAG da el mismo chip (IDCODE \texttt{0x03727093}, xc7z020).
 \commit{5c5182d} & Guía e informe de UFBR: hito~R (reconocimiento en dos pasos) \\
 \commit{117ddd6} & Ejemplo: display de 7 segmentos para la PYNQ-Z1 \\
 \commit{f1a26f7} & UFBR: «Adaptar» reescribe el VHDL para la tarjeta reconocida \\
+\commit{5f3a9be} & Documentación de «Adaptar»: guía, informe, PENDIENTE y README \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -1007,7 +1043,7 @@ paso no hay contradicción.
 
 \subsection{Pruebas automáticas}
 
-\texttt{mvn package} ejecuta 233 pruebas, todas sin Vivado, sin internet, sin el flujo libre
+\texttt{mvn package} ejecuta 241 pruebas, todas sin Vivado, sin internet, sin el flujo libre
 y sin tarjeta (las que usan GHDL se omiten si no está instalado; aquí se ejecutaron todas):
 
 \begin{center}
@@ -1028,6 +1064,7 @@ Clase & Pruebas & Tiempo (s) \\
 \clase{VhdlParserRangeTest} & 10 & 0,04 \\
 \clase{SourceCitationsTest} & 9 & 0,07 \\
 \clase{PynqZ2BoardTest} & 6 & 0,13 \\
+\clase{ArtyZ7BoardTest} & 7 & 0,15 \\
 \clase{BoardServiceTest} & 8 & 0,78 \\
 \clase{DetectCommandTest} & 13 & 0,79 \\
 \clase{UsbRecognitionTest} & 8 & 0,11 \\
@@ -1418,8 +1455,8 @@ de la tabla de apio (36~KB), y solo si apio no está instalado.
   \item \textbf{Separar los LED RGB} que LiteX mete en \texttt{user\_led}.
   \item \textbf{«Adaptar» con conectores}: cuando estén los Pmod como recursos, ofrecerlos
     para los puertos que no caben (con el estándar de E/S del XDC oficial).
-  \item \textbf{Verificar el part de la Arty Z7-20} contra un documento de Digilent, para que
-    \texttt{build} no necesite \texttt{--allow-unverified}.
+  \item \textbf{Hacer tarjetas oficiales} de otras placas que se usen a menudo, como la
+    Arty Z7-20: el part y los pines de las fuentes del fabricante en vez de LiteX.
   \item \textbf{Resolver HDMI Tx} con el esquemático de la PYNQ-Z2 o midiendo en la
     tarjeta, y \textbf{obtener \texttt{pynq\_c.xdc}} como fixture real.
   \item \textbf{Importador de board files de Vivado}: los \archivo{board.xml} y

@@ -150,7 +150,7 @@ la línea de donde se tomó.
 
 La meta es reconocer \textbf{cualquier} tarjeta conectada sin que el usuario sepa cuál es.
 Para que el programa no pese, UFBR no trae cientos de tarjetas: incluye una base mínima
-(\archivo{boards/}, hoy solo la PYNQ-Z2) y \textbf{descarga de internet} la tarjeta que
+(\archivo{boards/}, hoy la PYNQ-Z2 y la Arty Z7-20) y \textbf{descarga de internet} la tarjeta que
 necesita desde el catálogo de LiteX-boards. Las descargadas que dejan de usarse se borran,
 salvo las que el usuario marca para mantener.
 
@@ -308,10 +308,13 @@ VHDLLearn/
 ├── README.md
 ├── boards/                  base de tarjetas (se copia dentro del jar como ufbr/boards/)
 │   ├── pynq-z2.yaml
+│   ├── digilent-arty-z7-20.yaml
 │   └── sources/             documentos oficiales sin modificar + SOURCES.md
 │       ├── SOURCES.md       URL, fecha y SHA-256 de cada fuente
 │       ├── pynq-z2/PYNQ-Z2_v1.0.xdc
 │       ├── pynq-z2/board-files-A.0/{board.xml, part0_pins.xml}
+│       ├── digilent-arty-z7-20/Arty-Z7-20-Master.xdc
+│       ├── digilent-arty-z7-20/board-files-A.0/{board.xml, part0_pins.xml}
 │       └── basys3/Basys-3-Master.xdc
 ├── docs/                    ARCHITECTURE.md, PENDIENTE.md, guías e informes LaTeX
 └── src/
@@ -802,23 +805,25 @@ los del archivo de partida. Se conservan los finales de línea CRLF.
 \subsection{Ejemplo}
 
 El ejemplo de 7 segmentos, escrito para la PYNQ-Z1 (10 luces en \texttt{user\_led}), en una
-Arty Z7-20 (4 en \texttt{user\_led}, más \texttt{rgb\_led0} y \texttt{rgb\_led1}):
+Arty Z7-20 (4 en \texttt{led}, más los RGB \texttt{led4} y \texttt{led5}):
 
 \begin{lstlisting}
 $ ./ufbr adapt ejemplos/siete_segmentos/siete_seg.vhd -b digilent-arty-z7-20
 Cambios para digilent-arty-z7-20:
-  línea 39  [Conexión] 'led' → user_led[3..0] + rgb_led0.r/g/b + rgb_led1.r/g/b (por el nombre)
+  línea 39  [Conexión] 'led' → led[3..0] + led4.b/g/r + led5.b/g/r (por el nombre)
 
      led : out std_logic_vector(9 downto 0)
-+    -- ufbr: port=led(0) resource=user_led[0]
++    -- ufbr: port=led(0) resource=led[0]
      ...
-+    -- ufbr: port=led(9) resource=rgb_led1.b
++    -- ufbr: port=led(9) resource=led5.r
 \end{lstlisting}
 
-Y un contador escrito para una placa de 100~MHz con 8 LED (\texttt{reloj}, \texttt{reinicio},
-\texttt{pausa}, \texttt{luces}) da \texttt{reloj} \flecha{} \texttt{clk125},
-\texttt{reinicio} \flecha{} \texttt{user\_btn[0]}, \texttt{pausa} \flecha{}
-\texttt{user\_sw[0]}, \texttt{luces} \flecha{} los 4 LED y los 4 primeros canales RGB, y
+Los canales salen en el orden del XDC de Digilent (b, g, r), el mismo que en la PYNQ-Z1: los
+colores coinciden con los del README del ejemplo. (Con la descripción de LiteX que se usó
+antes, el orden era r, g, b.) Y un contador escrito para una placa de 100~MHz con 8 LED
+(\texttt{reloj}, \texttt{reinicio}, \texttt{pausa}, \texttt{luces}) da \texttt{reloj}
+\flecha{} \texttt{clk}, \texttt{reinicio} \flecha{} \texttt{btn[0]}, \texttt{pausa}
+\flecha{} \texttt{sw[0]}, \texttt{luces} \flecha{} los 4 LED y los 4 primeros canales RGB, y
 \texttt{99\_999\_999} \flecha{} \texttt{124\_999\_999}.
 
 \subsection{En la GUI}
@@ -1670,7 +1675,7 @@ Rol & Leer y validar. \clase{BoardLoader.Result} contiene la tarjeta (si se pudo
 \subsection{\clase{BoardValidator}}
 \begin{ficha}
 Rol & Reglas que JSON Schema no puede expresar (\lin{BoardValidator.java}{25}). \\
-Reglas & Ids únicos entre relojes y recursos. Forma del recurso (\lin{BoardValidator.java}{62}): índices 0..$n-1$ sin huecos ni repetidos, señales únicas, sin mezclar formas. Un pin físico con dos estándares distintos es un error; un pin compartido sin contradicción es una nota (\lin{BoardValidator.java}{99}). \\
+Reglas & Ids únicos entre relojes y recursos. Forma del recurso (\lin{BoardValidator.java}{62}): índices consecutivos sin huecos ni repetidos (normalmente 0..$n-1$; pueden empezar en otro número si así numera el fabricante, como los Pmod \texttt{ja\_p[1..4]} de la Arty Z7-20), señales únicas, sin mezclar formas. Un pin físico con dos estándares distintos es un error; un pin compartido sin contradicción es una nota (\lin{BoardValidator.java}{99}). \\
 \end{ficha}
 
 \subsection{\clase{SourceCitations}}
@@ -2079,7 +2084,7 @@ YAML de \archivo{boards/}.
 \section{Pruebas}
 \label{sec:pruebas}
 
-\texttt{mvn package} ejecuta 233 pruebas en unos 8~s. Ninguna necesita Vivado, internet,
+\texttt{mvn package} ejecuta 241 pruebas en unos 8~s. Ninguna necesita Vivado, internet,
 el flujo libre ni una tarjeta conectada. \clase{GhdlRunnerTest} y tres de \clase{HdlAnalyzerTest} se omiten
 si no hay GHDL.
 
@@ -2088,7 +2093,7 @@ si no hay GHDL.
 Clase & N.º & Qué comprueba \\
 \midrule
 \endhead
-\clase{BoardLoaderTest} & 15 & Esquema y reglas sobre una tarjeta mínima: falta de fuente, \texttt{unknown} con valor, pin sin estándar, campos extra, índices, ids repetidos, estándares en conflicto, línea del error \\
+\clase{BoardLoaderTest} & 16 & Esquema y reglas sobre una tarjeta mínima: falta de fuente, \texttt{unknown} con valor, pin sin estándar, campos extra, índices (con huecos, error; desde~1, válidos), ids repetidos, estándares en conflicto, línea del error \\
 \clase{SourceCitationsTest} & 9 & Pin o estándar que no está en la línea citada, subcadenas, frecuencia contra el periodo, SHA-256, archivo no declarado, línea inexistente, cita no comprobable \\
 \clase{XdcImporterTest} & 12 & XDC oficial de PYNQ-Z2 (reloj, LEDs, RGB, choque \texttt{a}/\texttt{a[]}); Basys~3 (formato sin llaves, notas de varias líneas); fixture con \texttt{<???>} (cada marca da \texttt{unknown} y un aviso con su línea); CRLF; stubs \\
 \clase{LitexImporterTest} & 10 & PYNQ-Z2 y Basys~3 de LiteX pin a pin contra los XDC oficiales; variantes del Arty (diccionario) y de la ULX3S (\texttt{assert} y concatenación); iCE40 y Gowin; conectores, \texttt{Inverted}, \texttt{\_n} y estándares en conflicto; \clase{PartSplit}; el lector de Python \\
@@ -2101,6 +2106,7 @@ Clase & N.º & Qué comprueba \\
 \clase{ProgramCommandTest} & 11 & Carga con el adaptador recordado y \texttt{--index-chain 1}; \texttt{--dry-run}; bitstream de otro chip o de otro encapsulado; cadena sin el chip; adaptador recordado como otra tarjeta; cable que hay que elegir; varios adaptadores o ninguno; DONE bajo; sin permiso; \texttt{build --program} que carga solo si compila \\
 \clase{FpgaConnectionsDialogTest} & 4 & Textos de ayuda de la ventana; argumentos de «Cargar» (tarjeta y \texttt{--busdev}); \clase{LineSink} con un carácter partido entre dos escrituras \\
 \clase{PynqZ2BoardTest} & 6 & Tarjeta real: sin avisos, datos principales, polaridad no inventada, cruce con \texttt{part0\_pins.xml}, golden contra el importador, copia del jar \\
+\clase{ArtyZ7BoardTest} & 7 & Arty Z7-20 de Digilent: sin avisos, part \texttt{documented} con su cita a \texttt{board.xml:32}, pines de LED, SW, BTN y RGB, Pmod numerados desde~1, solo los 4 pines sin estándar no confiables, polaridad no inventada, los 69 pines de \texttt{part0\_pins.xml} con el mismo estándar, golden contra el importador, copia del jar \\
 \clase{UfbrCliTest} & 27 & Ayuda, versión, códigos de salida, \texttt{doctor} con un localizador falso, \texttt{boards}, \texttt{check} de un YAML manipulado, \texttt{import}, \texttt{ports}, \texttt{map} (tabla, error sin tabla parcial, \texttt{--allow-unverified}, errores de uso) y \texttt{build} (\texttt{--dry-run} sin escribir nada, ejecución, errores del log o su final, tiempos que no se cumplen con y sin \texttt{--allow-timing-fail}, mapeo con errores, errores de uso) \\
 \clase{MapperTest} & 20 & Convenciones y alias sobre la PYNQ-Z2, vectores ascendentes y parciales, anotaciones enteras y por bits, errores de anotación, salida sobre un botón, índices y anchos que no encajan, Pmod~A contra Raspberry Pi, HDMI Tx con y sin \texttt{--allow-unverified}, ambigüedades y dirección \texttt{inferred} con tarjetas sintéticas \\
 \clase{AdapterTest} & 13 & Nombres en español sobre la PYNQ-Z2 (reloj, pulsador, selector, luces); adaptar dos veces; lo que ya se conecta; 12 bits sobre 4 LED y 2 RGB (puerto \texttt{\_placa}, bits altos que no se ven); entrada más ancha que los interruptores (ceros); \texttt{a, b : in}; índices que no empiezan en~0; \texttt{CLK\_HZ} y ciclos de 100 a 125~MHz; frecuencia solo en un comentario; sin frecuencia (solo aviso); el ejemplo de la PYNQ-Z1 (los RGB, sin renombrar); \metodo{scale}; con GHDL, que el resultado sea VHDL válido \\
@@ -2180,7 +2186,7 @@ hay que añadirlo como segundo fixture.
     de nextpnr-xilinx, así que no se dice \emph{dónde} está la lógica lenta.
   \item \textbf{Solo SRAM}: no se ofrece escribir la flash.
   \item \textbf{«Adaptar» y los colores}: los canales RGB se usan en el orden de la
-    descripción de la tarjeta (r/g/b en la Arty Z7-20 de LiteX, b/g/r en la PYNQ-Z2), así que
+    descripción de la tarjeta (b/g/r en los XDC de Digilent y TUL, r/g/b en LiteX), así que
     un diseño pensado para otros colores se ve con otros colores. La vista previa lo dice.
   \item \textbf{«Adaptar» y la frecuencia original}: se deduce de una constante con nombre de
     frecuencia o de un único «N MHz» en un comentario. Sin ninguno de los dos, los ciclos no

@@ -18,7 +18,7 @@ grande que se llena sola», y para las que no estén, al menos reconocer el chip
 
 ## Estado al 2026-11-17
 
-Rama `ufbr-v0.1`, 233 tests en verde, todo subido a GitHub.
+Rama `ufbr-v0.1`, 241 tests en verde.
 
 ### Para empezar la próxima sesión
 
@@ -28,8 +28,6 @@ Rama `ufbr-v0.1`, 233 tests en verde, todo subido a GitHub.
    - conectores Pmod/Arduino como recursos (con el XDC oficial para el estándar de E/S):
      hace falta para un display de 7 segmentos real u otros módulos, y «Adaptar» podría
      ofrecerlos para los puertos que no caben en LED, interruptores y botones;
-   - verificar el part de la Arty Z7-20 (`xc7z020clg400-1`) contra un documento de Digilent,
-     para que `build` no pida `--allow-unverified`;
    - dibujar los `process` en el panel «Circuito lógico» (hoy se omiten; ver
      «Mejoras menores»);
    - backend iCE40 (si hay placa).
@@ -52,6 +50,13 @@ Rama `ufbr-v0.1`, 233 tests en verde, todo subido a GitHub.
   es LD0 y LED, SW y BTN son activos a nivel alto.
 - La primera versión tiraba los bits que no cabían en los LED (el 7 segmentos perdía e, f y
   g); el usuario lo encontró y se corrigió antes del commit.
+- **Part de la Arty Z7-20 verificado**: tarjeta oficial `boards/digilent-arty-z7-20.yaml`
+  (como la PYNQ-Z2) con el XDC master y los board files de Digilent (MIT, fijados a un commit,
+  SHA-256 en `boards/sources/SOURCES.md`). `board.xml:32` da `xc7z020clg400-1`; los 69 pines
+  de `part0_pins.xml` y los 50 de LiteX coinciden. Tapa la versión de LiteX (mismo id); los
+  recursos se llaman ahora `clk`, `led`, `sw`, `btn`, `led4`, `led5`, `ja_p`... `build` ya no
+  pide `--allow-unverified`. El validador acepta índices consecutivos que no empiecen en 0
+  (Pmod JA1..JA4). En `~/.local/share/ufbr/boards/` queda la copia de LiteX, tapada.
 - Pendiente de «Adaptar»: los colores de los RGB salen en el orden de la tarjeta (r/g/b en
   la Arty, b/g/r en la PYNQ-Z2), no los del diseño original; sin frecuencia en una constante
   o en un comentario «N MHz», los ciclos no se escalan.

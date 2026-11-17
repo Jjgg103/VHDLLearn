@@ -159,8 +159,11 @@ final class BoardsCommand {
             try {
                 boolean rem = svc.remembered().contains(id);
                 if (svc.store().remove(id)) {
-                    out.println("✔ " + id + " desinstalada." + (rem ? " Estaba recordada para un adaptador: se"
-                            + " volverá a descargar la próxima vez que se use." : ""));
+                    // si UFBR incluye una tarjeta con ese id, es la que se usará a partir de ahora
+                    boolean bundled = BoardRepository.bundled().find(id).isPresent();
+                    out.println("✔ " + id + " desinstalada." + (bundled ? " Se usará la incluida en UFBR."
+                            : rem ? " Estaba recordada para un adaptador: se volverá a descargar la próxima vez"
+                                    + " que se use." : ""));
                 } else {
                     err.println("ufbr: '" + id + "' no es una tarjeta descargada (las incluidas en UFBR no se desinstalan).");
                     failed++;

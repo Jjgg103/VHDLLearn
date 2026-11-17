@@ -92,8 +92,8 @@
   \normalsize Arquitectura, modelo de tarjeta, carga y validación, importadores,
   entidad superior, mapeo de pines, detección, catálogo de tarjetas de internet,
   compilación, informes, programación, línea de comandos, pruebas y recetas}
-\author{Estado del código en el commit \texttt{67067ef} (rama \texttt{ufbr-v0.1}, hitos 0 a 6,
-  detección y catálogo)}
+\author{Estado del código en el commit \texttt{3667c00} (rama \texttt{ufbr-v0.1}, hitos 0 a 6,
+  detección, catálogo y reconocimiento en dos pasos, hito R)}
 \date{}
 
 \begin{document}
@@ -102,7 +102,7 @@
 
 \begin{nota}[Cómo usar esta guía]
 La guía se lee con el código abierto al lado. Las referencias del tipo
-\lin{SourceCitations.java}{120} indican archivo y línea en el commit \texttt{67067ef}. Si el
+\lin{SourceCitations.java}{120} indican archivo y línea en el commit \texttt{3667c00}. Si el
 código cambia, búscalas por el nombre del método.
 \begin{itemize}
   \item Las secciones~\ref{sec:general} a~\ref{sec:repositorio} dan la visión de conjunto.
@@ -174,8 +174,9 @@ Comando & Qué hace \\
 \texttt{ufbr import <archivo> --id <id>} & Genera un borrador de tarjeta a partir de un XDC master o de una plataforma de LiteX-boards (\texttt{.py}) \\
 \texttt{ufbr ports <top.vhd>} & Muestra la entidad superior: genéricos y puertos con su dirección y su ancho; valida con GHDL si está \\
 \texttt{ufbr map <top.vhd> --board <id>} & Asigna cada bit de la entidad superior a un pin de la tarjeta y muestra la tabla; si la tarjeta está en el catálogo y no instalada, la descarga \\
-\texttt{ufbr detect} & Lista los USB y marca los adaptadores JTAG \\
-\texttt{ufbr detect --busdev <b:d> --cable <c>} & Lee la cadena JTAG con openFPGALoader y propone tarjetas (instaladas y de internet); con \texttt{--remember <id>} recuerda el adaptador como esa tarjeta, y \texttt{--forget} lo olvida \\
+\texttt{ufbr detect} & Lista los USB, marca los adaptadores JTAG y dice qué tarjeta parece cada uno por su cadena de producto \\
+\texttt{ufbr detect --busdev <b:d> --cable <c>} & Reconoce en dos pasos: el chip por JTAG y la tarjeta por USB. Responde «es esta tarjeta», «es una de estas» o «solo sé el chip», con las candidatas (instaladas y de internet) ordenadas y las razones citadas; sin chip (iCE40) reconoce solo por USB. Con \texttt{--remember <id>} recuerda el adaptador como esa tarjeta, y \texttt{--forget} lo olvida \\
+\texttt{ufbr synth <top.vhd> --part <chip>} & Sintetiza para un chip sin tarjeta y muestra la ocupación; sin pines no hay bitstream \\
 \texttt{ufbr build <top.vhd> --board <id>} & Genera las restricciones y los scripts del backend, compila hasta el bitstream y muestra tiempos y ocupación; \texttt{--dry-run} solo enseña el plan \\
 \texttt{ufbr build ... --program} & Además, si la compilación terminó bien, carga el bitstream en la tarjeta \\
 \texttt{ufbr program <bit> --board <id>} & Carga un bitstream en la SRAM de la FPGA tras comprobar bitstream, adaptador y cadena JTAG \\
@@ -738,13 +739,13 @@ que se descarga una vez y tarjetas que se descargan una a una cuando hacen falta
     \archivo{/sys/bus/usb/devices}, sin permisos: VID:PID, fabricante, producto, número de
     serie y nodo de dispositivo. Se puede apuntar a otro árbol con
     \texttt{-Dufbr.usb.sysfs} para las pruebas.
-  \item \clase{OpenFpgaLoader} (\lin{OpenFpgaLoader.java}{108}) localiza el programa con
+  \item \clase{OpenFpgaLoader} (\lin{OpenFpgaLoader.java}{118}) localiza el programa con
     \clase{ToolLocator} y lee
     sus catálogos (\texttt{--list-cables}, \texttt{--list-fpga}). Un USB cuyo VID:PID es
     el de un cable conocido se marca como adaptador JTAG (ámbar en la GUI).
-  \item \metodo{detect} (\lin{OpenFpgaLoader.java}{134}) ejecuta
+  \item \metodo{detect} (\lin{OpenFpgaLoader.java}{149}) ejecuta
     \texttt{openFPGALoader -c <cable> --busdev-num <b:d> --detect} y
-    \metodo{parseDetect} (\lin{OpenFpgaLoader.java}{248}) convierte la salida en una lista
+    \metodo{parseDetect} (\lin{OpenFpgaLoader.java}{279}) convierte la salida en una lista
     de \clase{ChainDevice} (posición, IDCODE, fabricante, familia, modelo). En un Zynq la
     cadena tiene dos elementos: el procesador ARM y la FPGA.
   \item \metodo{BoardRecognizer.recognize} (\lin{BoardRecognizer.java}{58}) compara el
@@ -760,6 +761,70 @@ El 2026-11-11 se conectó una PYNQ-Z1 (adaptador Digilent Adept, 0403:6010). La 
 ARM Cortex-A9 (0x4ba00477) + xc7z020 (0x03727093), la misma que simula
 \clase{HwTest}. El chip da 12 candidatas; ver el informe.
 \end{nota}
+
+\subsection{Segundo paso: la tarjeta por USB (hito R)}
+\label{sec:dospasos}
+
+JTAG da el chip; varias tarjetas llevan el mismo. El segundo paso mira el adaptador USB
+para ordenar, descartar o (rara vez) decidir. Todo está en \archivo{ufbr.hw}, salvo juntar
+las candidatas instaladas y las del catálogo, que hace \clase{BoardService}.
+
+\begin{enumerate}
+  \item \textbf{Fuentes citadas.} \clase{ApioBoards} lee \archivo{boards.jsonc} de
+    \texttt{FPGAwars/apio-definitions} (JSON con comentarios;
+    \metodo{stripComments}, \lin{ApioBoards.java}{151}, los quita sin mover las líneas).
+    Cada entrada guarda su línea, el VID:PID, la regex opcional de la cadena de producto y
+    el \texttt{--board} de openFPGALoader (\metodo{parse}, \lin{ApioBoards.java}{91}).
+    \metodo{cite} (\lin{ApioBoards.java}{133}) da \texttt{apio boards.jsonc:1221
+    (FPGAwars/apio-definitions@2fd2c66, sha256 92992165\ldots)}. La segunda fuente es
+    \texttt{openFPGALoader --list-boards} (\metodo{listBoards}, \lin{OpenFpgaLoader.java}{137}):
+    el cable de cada tarjeta, cuyo VID:PID da \texttt{--list-cables}.
+  \item \textbf{De dónde sale la tabla.} \metodo{BoardService.usbTable}
+    (\lin{BoardService.java}{164}): primero la del apio instalado
+    (\archivo{\$APIO\_HOME/packages/definitions/boards.jsonc}), luego la copia guardada
+    (\archivo{catalog/apio-boards.jsonc}) y, si no hay ninguna, la descarga del commit
+    \texttt{2fd2c66} (unos 36~KB), que solo se acepta si su SHA-256 es el esperado
+    (\clase{ApioBoards}\texttt{.SHA256}).
+  \item \textbf{Relación entre tablas.} Ni apio ni openFPGALoader usan los id de LiteX.
+    \metodo{UsbEvidence.linked} (\lin{UsbEvidence.java}{153}) relaciona una tarjeta de UFBR
+    con una de esas tablas si el nombre coincide (sin el prefijo del fabricante, sin
+    guiones) \emph{y} el chip también (\metodo{samePart}, \lin{UsbEvidence.java}{172}):
+    \texttt{digilent-pynq-z1} \flecha{} \texttt{pynq-z1}/\texttt{pynq\_z1}. Es deliberadamente
+    estrecho: \texttt{arty} de openFPGALoader es la Arty~A7 y no se relaciona con la
+    \texttt{digilent-arty-z7-20}.
+  \item \textbf{Evidencia.} \metodo{UsbEvidence.about} (\lin{UsbEvidence.java}{84}) dice, para
+    cada candidata, una de: \texttt{REMEMBERED} (el usuario la recordó para este adaptador),
+    \texttt{PRODUCT} (VID:PID y regex de producto coinciden), \texttt{VIDPID} (solo el
+    VID:PID, que comparten decenas de tarjetas), \texttt{NONE} (ninguna fuente dice nada) o
+    \texttt{CONTRADICTS} (una fuente da otro VID:PID u otra cadena). Cada razón lleva su cita.
+  \item \textbf{Respuesta graduada.} \metodo{Verdict.grade} (\lin{Verdict.java}{80}):
+    \begin{itemize}
+      \item ninguna candidata y un chip leído: «Solo sé el chip» (\texttt{CHIP\_ONLY}), con la
+        sugerencia de \texttt{ufbr synth} (sección~\ref{sec:synth});
+      \item las que el USB contradice se apartan («Descartadas por el USB»), salvo que las
+        contradiga a todas: entonces no se descarta ninguna;
+      \item «Es esta tarjeta» (\texttt{BOARD}) si queda una sola (\lin{Verdict.java}{112}) o si
+        el usuario la recordó. «Queda una sola» solo cuenta si se buscó también en el catálogo:
+        sin red, con \texttt{--offline} o con \texttt{--boards-dir}, la única instalada es
+        «una de estas» y se avisa de que no se buscó (\lin{Verdict.java}{108});
+      \item si quedan varias, «Es una de estas» (\texttt{SHORTLIST}), ordenadas por la
+        evidencia. Una sola con la cadena de producto va primera, «la más probable»
+        (\lin{Verdict.java}{124}), pero \textbf{no decide sola}: las tablas solo dan la cadena
+        de unas pocas tarjetas, y de las demás no se sabe si se presentan igual.
+    \end{itemize}
+  \item \textbf{Sin chip.} Si la cadena no tiene ninguna FPGA (falló JTAG, o es una iCE40,
+    que no tiene IDCODE), \metodo{BoardService.usbOnly} (\lin{BoardService.java}{229}) busca
+    las entradas de apio cuya regex de producto casa (\metodo{byProduct},
+    \lin{ApioBoards.java}{142}; el VID:PID solo no basta) y sus tarjetas en la base y el
+    catálogo.
+\end{enumerate}
+
+\begin{cuidado}[Por qué la cadena de producto no basta]
+apio da a la Basys~3 la regex \texttt{\^{}Digilent USB Device*} y a la Arty~A7 ninguna. Si un
+adaptador dice «Digilent USB Device» y el chip es un xc7a35t, la Basys~3 es la más probable,
+pero una Arty~A7 de Digilent podría presentarse igual: no hay dato para descartarlo. Por eso
+la primera versión, que la daba por segura y la descargaba, se cambió antes del commit.
+\end{cuidado}
 
 \subsection{El lector de Python (\clase{Py})}
 
@@ -844,12 +909,12 @@ LiteX, y además ejecutar código descargado de internet. \clase{Py} solo los \e
   \item Ids: \texttt{tul\_pynq\_z2.py} \flecha{} \texttt{tul-pynq-z2}; una variante se
     añade sin repetir palabras (\metodo{variantId}, \lin{LitexCatalog.java}{236}):
     \texttt{digilent-arty-s7} + \texttt{s7-25} \flecha{} \texttt{digilent-arty-s7-25}.
-  \item \metodo{BoardService.install} (\lin{BoardService.java}{141}) descarga solo ese
+  \item \metodo{BoardService.install} (\lin{BoardService.java}{274}) descarga solo ese
     archivo, del mismo commit que el índice. \metodo{BoardStore.installLitex}
     (\lin{BoardStore.java}{117}) comprueba que su SHA-256 sea el del índice, lo importa, lo
     valida (esquema, reglas y citas) y escribe la fuente y el YAML; después lo vuelve a
     cargar desde el disco. Si algo falla, no queda nada escrito.
-  \item \metodo{remoteCandidates} (\lin{BoardService.java}{111}) busca en el índice los
+  \item \metodo{remoteCandidates} (\lin{BoardService.java}{131}) busca en el índice los
     chips de la cadena JTAG y quita las tarjetas ya disponibles. Si no hay ninguna y el
     índice tiene más de 7 días, lo descarga de nuevo y repite.
   \item \metodo{BoardRepository.standard} (\lin{BoardRepository.java}{72}) es la base
@@ -862,13 +927,13 @@ LiteX, y además ejecutar código descargado de internet. \clase{Py} solo los \e
 Cada tarjeta instalada lleva \texttt{keep}. Lo que instala el usuario
 (\texttt{boards install}, «Instalar y mantener») lleva \texttt{keep = true}; lo que descarga
 UFBR al reconocer o al mapear, \texttt{false}. \metodo{BoardService.use}
-(\lin{BoardService.java}{174}) apunta el uso y llama a \metodo{BoardStore.prune}
+(\lin{BoardService.java}{307}) apunta el uso y llama a \metodo{BoardStore.prune}
 (\lin{BoardStore.java}{181}), que borra las demás sin \texttt{keep}, \textbf{salvo las
-recordadas para un adaptador}: \metodo{remembered} (\lin{BoardService.java}{159}) las lee de
+recordadas para un adaptador}: \metodo{remembered} (\lin{BoardService.java}{292}) las lee de
 \clase{KnownProbes} en cada limpieza, así que si se olvida el adaptador su tarjeta vuelve a
 poder borrarse. Lo llaman «Recordar esta tarjeta», \texttt{detect} cuando descarga,
 \texttt{map}, \texttt{build} y \texttt{program}. \texttt{boards prune} y «Borrar las no
-marcadas» usan \metodo{BoardService.prune} (\lin{BoardService.java}{182}), con la misma
+marcadas» usan \metodo{BoardService.prune} (\lin{BoardService.java}{315}), con la misma
 excepción; \texttt{boards remove} sí borra una recordada, avisando. Una tarjeta borrada se
 vuelve a descargar si se reconecta.
 \end{nota}
@@ -885,24 +950,29 @@ no se conectan. No hace falta ninguna biblioteca nueva.
 
 \begin{itemize}
   \item \clase{FpgaConnectionsDialog}: al pulsar «Reconocer», \metodo{showRecognition}
-    (\lin{FpgaConnectionsDialog.java}{580}) muestra la cadena y las tarjetas instaladas, y
-    \metodo{searchOnline} (\lin{FpgaConnectionsDialog.java}{628}) añade en segundo plano las
-    de internet («se descargará de internet»). Solo se preselecciona una si es la única
-    candidata (\lin{FpgaConnectionsDialog.java}{661}). \metodo{rememberSelected}
-    (\lin{FpgaConnectionsDialog.java}{679}) descarga la tarjeta si hace falta y
-    \metodo{remember} (\lin{FpgaConnectionsDialog.java}{726}) la recuerda y limpia.
+    (\lin{FpgaConnectionsDialog.java}{597}) muestra la cadena y las tarjetas instaladas, y
+    \metodo{searchOnline} (\lin{FpgaConnectionsDialog.java}{647}) añade en segundo plano las
+    de internet («se descargará de internet»). Al terminar, el veredicto
+    (\lin{FpgaConnectionsDialog.java}{680}) ordena la lista «Tarjeta» y solo preselecciona una
+    si es «Es esta tarjeta»; \metodo{describe} (\lin{FpgaConnectionsDialog.java}{711}) escribe
+    las razones citadas. La lectura de JTAG y de la tabla USB va en el mismo
+    \texttt{SwingWorker} (\lin{FpgaConnectionsDialog.java}{571}). Sin chip,
+    \metodo{searchByUsb} (\lin{FpgaConnectionsDialog.java}{732}) reconoce por USB y la lista
+    ofrece directamente las opciones del veredicto. \metodo{rememberSelected}
+    (\lin{FpgaConnectionsDialog.java}{762}) descarga la tarjeta si hace falta y
+    \metodo{remember} (\lin{FpgaConnectionsDialog.java}{838}) la recuerda y limpia.
   \item Con una tarjeta recordada seleccionada, «Cargar \ensuremath{\blacktriangledown}» ofrece
     «Compilar y cargar el VHDL del editor» (\metodo{loadFromEditor},
-    \lin{FpgaConnectionsDialog.java}{781}; \clase{MainWindow} guarda el archivo si hace falta) y
-    «Cargar un archivo .bit...» (\metodo{loadBitstream}, \lin{FpgaConnectionsDialog.java}{797}).
+    \lin{FpgaConnectionsDialog.java}{896}; \clase{MainWindow} guarda el archivo si hace falta) y
+    «Cargar un archivo .bit...» (\metodo{loadBitstream}, \lin{FpgaConnectionsDialog.java}{912}).
     Las dos llaman al CLI de UFBR \emph{en el mismo proceso} (\metodo{runUfbr},
-    \lin{FpgaConnectionsDialog.java}{828}): \texttt{build ... --program} o \texttt{program},
+    \lin{FpgaConnectionsDialog.java}{943}): \texttt{build ... --program} o \texttt{program},
     siempre con \texttt{--busdev} del adaptador seleccionado (\metodo{loadArgs},
-    \lin{FpgaConnectionsDialog.java}{818}). Así la GUI hace exactamente las mismas
+    \lin{FpgaConnectionsDialog.java}{933}). Así la GUI hace exactamente las mismas
     comprobaciones que el CLI y no duplica lógica. La salida se ve en vivo en el panel:
     \clase{LineSink} la entrega por líneas (o al hacer \texttt{flush}) sin cortar un carácter
     UTF-8 por la mitad.
-  \item El botón «Tarjetas instaladas...» (\lin{FpgaConnectionsDialog.java}{204}) abre
+  \item El botón «Tarjetas instaladas...» (\lin{FpgaConnectionsDialog.java}{208}) abre
     \clase{InstalledBoardsDialog}, con dos pestañas. En «Instaladas», la casilla
     «Mantener» llama a \metodo{setKeep} (\lin{InstalledBoardsDialog.java}{169}), y hay
     «Desinstalar» y «Borrar las no marcadas» (\lin{InstalledBoardsDialog.java}{231}). En
@@ -971,7 +1041,7 @@ comunes.}
   \item Los problemas \emph{de entorno} (falta un programa, falta la chipdb) también van en
     el plan, como errores. El plan se puede enseñar igual: el programa que falta aparece con
     su nombre a secas.
-  \item \metodo{Backends.choose} (\lin{Backends.java}{44}) elige el primero que sirve para la
+  \item \metodo{Backends.choose} (\lin{Backends.java}{49}) elige el primero que sirve para la
     tarjeta y tiene sus programas instalados; si ninguno los tiene, el primero que sirve. El
     orden es \texttt{openxc7}, \texttt{vivado}: los libres primero.
   \item \metodo{Sources.safeName} (\lin{Sources.java}{16}): el VHDL se copia a \archivo{src/}
@@ -1125,7 +1195,7 @@ tarjeta equivocada es el error que hay que evitar:
     \texttt{--index-chain}: en un Zynq, el~1, porque el~0 es el procesador ARM.
 \end{enumerate}
 
-Después de cargar, \metodo{OpenFpgaLoader.parseDone} (\lin{OpenFpgaLoader.java}{172}) lee la
+Después de cargar, \metodo{OpenFpgaLoader.parseDone} (\lin{OpenFpgaLoader.java}{187}) lee la
 última aparición de \texttt{done 0}/\texttt{done 1} en la línea
 \texttt{ir: 1 isc\_done 1 isc\_ena 0 init 1 done 1} que imprime openFPGALoader~1.1.1 para la
 serie~7. DONE bajo es un fallo; si la familia no lo informa, se dice que no se comprobó.
@@ -1140,6 +1210,21 @@ no se usa sin \texttt{--busdev}, y con \texttt{--busdev} se avisa.
 \clase{Hardware} agrupa el acceso al hardware (USB, openFPGALoader y adaptadores
 recordados) para que \texttt{detect}, \texttt{program} y \texttt{build --program} se puedan
 probar con un openFPGALoader falso.
+
+\subsection{Solo el chip: \texttt{ufbr synth}}
+\label{sec:synth}
+
+Cuando el reconocimiento solo sabe el chip no hay pines, así que no se puede colocar, enrutar
+ni generar un bitstream. \texttt{ufbr synth <top.vhd> --part <chip>}
+(\clase{SynthCommand}, \lin{SynthCommand.java}{43}) hace lo que sí se puede: comprobar que el
+VHDL se sintetiza para esa familia y cuánto ocupa. \metodo{ChipSynth.family}
+(\lin{ChipSynth.java}{43}) elige la orden de yosys por el principio del nombre
+(\texttt{synth\_xilinx} para \texttt{xc7*}, \texttt{synth\_ice40}, \texttt{synth\_ecp5},
+\texttt{synth\_gowin}; si no la conoce, \texttt{synth} genérico con un aviso);
+\metodo{plan} (\lin{ChipSynth.java}{71}) genera \archivo{synth.ys} con
+\texttt{tee -q -o stat.txt stat}, y \metodo{readStat} (\lin{ChipSynth.java}{115}) lee las
+celdas en el formato de yosys~0.5x y en el anterior. El directorio por defecto es
+\archivo{<carpeta del VHDL>/build/chip-<chip>}.
 
 \subsection{Dónde se buscan las herramientas: \clase{ToolLocator}}
 
@@ -1167,12 +1252,12 @@ java -cp target/VHDLLearn-1.0-SNAPSHOT.jar com.vhdllearn.ufbr.cli.UfbrCli <args>
     (\lin{App.java}{16}) y llama a \metodo{UfbrCli.main}.
   \item \metodo{UfbrCli.run} (\lin{UfbrCli.java}{93}) elige el comando con un
     \texttt{switch}. Todos los subcomandos salvo \texttt{doctor} se ejecutan dentro de
-    \metodo{usage} (\lin{UfbrCli.java}{132}), que convierte una
+    \metodo{usage} (\lin{UfbrCli.java}{133}), que convierte una
     \clase{Args.UsageException} en mensaje y código~2.
   \item La base de tarjetas se elige así: \texttt{--boards-dir}, luego
     \texttt{-Dufbr.boards} o la variable \texttt{UFBR\_BOARDS}, y si no, la copia incluida
     en el jar más las tarjetas instaladas (\lin{BoardRepository.java}{72}). El directorio de
-    datos lo da \metodo{BoardService.dataDir} (\lin{BoardService.java}{61}):
+    datos lo da \metodo{BoardService.dataDir} (\lin{BoardService.java}{81}):
     \texttt{-Dufbr.data}, \texttt{UFBR\_DATA}, \texttt{\$XDG\_DATA\_HOME/ufbr} o
     \archivo{\textasciitilde/.local/share/ufbr}.
 \end{enumerate}
@@ -1269,7 +1354,7 @@ java -cp target/VHDLLearn-1.0-SNAPSHOT.jar com.vhdllearn.ufbr.cli.UfbrCli <args>
 \clase{ExternalTool.CATALOG} (\lin{ExternalTool.java}{33}), busca cada ejecutable con
 \clase{ToolLocator} y, si lo encuentra, ejecuta sus argumentos de versión con 30~s de
 límite y se queda con la primera línea. \metodo{UfbrCli.doctor}
-(\lin{UfbrCli.java}{204}) imprime la lista agrupada por función. Las suites de los
+(\lin{UfbrCli.java}{211}) imprime la lista agrupada por función. Las suites de los
 fabricantes aparecen como «Suite del fabricante (opcional)».
 
 \subsection{\texttt{ufbr ports}}
@@ -1314,21 +1399,33 @@ fabricantes aparecen como «Suite del fabricante (opcional)».
 \subsection{\texttt{ufbr detect --busdev <b:d> --cable <c>}}
 
 \begin{enumerate}
-  \item \metodo{DetectCommand.run} (\lin{DetectCommand.java}{60}) busca el USB, comprueba
+  \item \metodo{DetectCommand.run} (\lin{DetectCommand.java}{63}) busca el USB, comprueba
     que el cable exista en openFPGALoader y que el nodo de dispositivo sea escribible (si no,
     explica la regla udev y no ejecuta nada).
-  \item Lee la cadena JTAG y llama a \clase{BoardRecognizer} con la base estándar.
-  \item Sin \texttt{--offline} ni \texttt{--boards-dir}, pide a \clase{BoardService} las
-    candidatas de internet (\lin{DetectCommand.java}{128}); si el catálogo no está, lo
-    descarga y lo avisa.
-  \item Si no hay ninguna instalada y en internet hay exactamente una, la descarga, la usa
-    y repite el reconocimiento (\lin{DetectCommand.java}{134}). Si hay varias, las lista y
-    no elige: «Instala la tuya con: \texttt{ufbr boards install <id>}».
-  \item Con \texttt{--remember <id>} (\metodo{remember}, \lin{DetectCommand.java}{182}),
-    después de listar las candidatas recuerda el adaptador como esa tarjeta, \textbf{solo si
-    es una de ellas}: instalada o del catálogo (la descarga) y con un chip de la cadena. Guarda
-    el cable, el IDCODE y el modelo, y avisa si el adaptador no tiene número de serie.
-    \texttt{--forget} (\lin{DetectCommand.java}{241}) lo olvida; no necesita openFPGALoader.
+  \item Lee la cadena JTAG y prepara la evidencia USB (\clase{UsbEvidence}): tabla de apio
+    (sin red si apio está instalado o ya se descargó), \texttt{--list-boards},
+    \texttt{--list-cables} y lo recordado para ese adaptador.
+  \item Si la cadena no tiene ninguna FPGA, sigue por \metodo{usbOnly}
+    (\lin{DetectCommand.java}{191}): reconocimiento solo por USB; si tampoco, muestra el
+    error de openFPGALoader y falla.
+  \item Con chip, llama a \clase{BoardRecognizer} con la base estándar y, sin
+    \texttt{--offline} ni \texttt{--boards-dir}, pide a \clase{BoardService} las candidatas
+    de internet (\lin{DetectCommand.java}{141}); si el catálogo no está, lo descarga y lo avisa.
+  \item \metodo{BoardService.verdict} junta las dos listas y gradúa la respuesta
+    (\lin{DetectCommand.java}{147}); si no se pudo buscar en el catálogo, se lo dice. Si es «Es
+    esta tarjeta» y está en internet, la descarga, la usa y repite el reconocimiento
+    (\lin{DetectCommand.java}{148}). \metodo{printVerdict}
+    (\lin{DetectCommand.java}{232}) escribe el veredicto, las candidatas en orden con su marca
+    ($\checkmark$~\texttt{recordada}, $\checkmark$~\texttt{USB}, $\cdot$~\texttt{USB compatible}) y las razones citadas,
+    y aparte las descartadas. Con «Solo sé el chip» sugiere \texttt{ufbr synth <top.vhd>
+    --part <chip>} y sale con error (\lin{DetectCommand.java}{171}).
+  \item Con \texttt{--remember <id>} (\metodo{remember}, \lin{DetectCommand.java}{268})
+    recuerda el adaptador como esa tarjeta, \textbf{solo si es una de las candidatas} (también
+    una descartada, con aviso: la tabla podría estar mal). La descarga si hace falta. Guarda el
+    cable, el IDCODE y el modelo; reconocida solo por USB no hay IDCODE y se guarda el part.
+    \texttt{--forget} (\lin{DetectCommand.java}{339}) lo olvida; no necesita openFPGALoader.
+  \item Sin \texttt{--busdev}, la lista de USB añade «por USB puede ser \ldots{} (apio)» a los
+    adaptadores cuya cadena de producto casa con alguna regex (\lin{DetectCommand.java}{371}).
 \end{enumerate}
 
 \subsection{\texttt{ufbr build <top.vhd> --board <id>}}
@@ -1464,7 +1561,7 @@ Límites & No ejecuta Python. Un part que sale de un \texttt{if} o de una funci�
 \clase{Fetcher} & Interfaz de una función, \metodo{get(URI, accept)}. \metodo{http()} es el cliente real; \metodo{offline()} siempre falla. Las pruebas usan \clase{BoardServiceTest.FakeNet}. \\
 \clase{LitexCatalog} & Registro inmutable (formato, repositorio, commit, fecha, entradas) que Jackson guarda como JSON. Consultas: \metodo{find}, \metodo{matching(modelo)} (\lin{LitexCatalog.java}{269}), \metodo{search}. \\
 \clase{BoardStore} & Directorio de instaladas e \archivo{installed.json}. Escribe siempre a un \texttt{.tmp} y lo mueve. Adopta tarjetas sin metadatos y olvida metadatos sin tarjeta. \metodo{remove} (\lin{BoardStore.java}{148}) y \metodo{touch} (\lin{BoardStore.java}{168}). \\
-\clase{BoardService} & Fachada para el CLI y la GUI: \metodo{repository}, \metodo{catalog}, \metodo{refreshCatalog}, \metodo{remoteCandidates}, \metodo{install}, \metodo{use}. \\
+\clase{BoardService} & Fachada para el CLI y la GUI: \metodo{repository}, \metodo{catalog}, \metodo{refreshCatalog}, \metodo{remoteCandidates}, \metodo{install}, \metodo{use}; y, desde el hito R, \metodo{usbTable}, \metodo{verdict} (estático) y \metodo{usbOnly}. \\
 \end{ficha}
 
 \subsection{\clase{BuildCommand}, \clase{ProgramCommand}, \clase{DesignLoader}, \clase{Programmer} y \clase{Hardware}}
@@ -1503,13 +1600,28 @@ Rol & El contrato de compilación y su ejecución (sección~\ref{sec:compilacion
 \subsection{\clase{XilinxBitstream} y lo nuevo de \clase{OpenFpgaLoader}}
 \begin{ficha}
 Cabecera & \clase{XilinxBitstream} lee la cabecera de un \texttt{.bit}: preámbulo fijo de 13 bytes y campos \texttt{a} a \texttt{d} (diseño, part, fecha, hora), cada uno con longitud de 2 bytes y terminado en \texttt{\textbackslash 0}. Vacío si el archivo no la tiene. \\
-\clase{OpenFpgaLoader} & \metodo{program} (\lin{OpenFpgaLoader.java}{149}) con 300~s de límite y \clase{ProgramResult} (\texttt{ok}, \texttt{done}, orden, salida; \metodo{loaded}); \metodo{programCommand} (\lin{OpenFpgaLoader.java}{161}) da la orden para mostrarla o ejecutarla. \\
+\clase{OpenFpgaLoader} & \metodo{program} (\lin{OpenFpgaLoader.java}{164}) con 300~s de límite y \clase{ProgramResult} (\texttt{ok}, \texttt{done}, orden, salida; \metodo{loaded}); \metodo{programCommand} (\lin{OpenFpgaLoader.java}{176}) da la orden para mostrarla o ejecutarla. \\
 \end{ficha}
 
 \subsection{\clase{UsbScanner}, \clase{OpenFpgaLoader}, \clase{BoardRecognizer}, \clase{KnownProbes} y \clase{DetectCommand}}
 \begin{ficha}
 Rol & Detección (sección~\ref{sec:catalogo}). Ninguna escribe en la consola salvo \clase{DetectCommand}. \\
 Pruebas & \clase{OpenFpgaLoader} y \clase{UsbScanner} aceptan rutas falsas (\texttt{-DopenFPGALoader.path}, \texttt{-Dufbr.usb.sysfs}, \texttt{-Dufbr.usb.devroot}); \clase{HwTest} y \clase{DetectCommandTest} usan un script que imprime las salidas reales de openFPGALoader~1.1.1. \\
+\end{ficha}
+
+\subsection{\clase{ApioBoards}, \clase{UsbEvidence} y \clase{Verdict}}
+\begin{ficha}
+Rol & Segundo paso del reconocimiento (sección~\ref{sec:dospasos}). Sin estado global ni red: la tabla la carga \clase{BoardService}. \\
+\clase{ApioBoards} & Registro (origen, SHA-256, entradas). \metodo{verified} dice si es el archivo comprobado; \metodo{productMatches} imita \texttt{re.search} de Python (una regex que Java no entiende no casa con nada). \\
+\clase{UsbEvidence} & Construida por adaptador: dispositivo, tabla, \texttt{--list-boards}, \texttt{--list-cables}, versión de openFPGALoader (para citarla) y lo recordado. \\
+\clase{Verdict} & Registro inmutable: nivel, opciones ordenadas, descartadas, chips, frase con el motivo y si sale solo del USB. \metodo{answer} solo devuelve algo con \texttt{BOARD}. \\
+Pruebas & \clase{UsbRecognitionTest} con la tabla real de apio y las listas reales de openFPGALoader~1.1.1. \\
+\end{ficha}
+
+\subsection{\clase{ChipSynth} y \clase{SynthCommand}}
+\begin{ficha}
+Rol & Síntesis sin tarjeta (sección~\ref{sec:synth}). Reutiliza \clase{BuildPlan} y \clase{BuildRunner}; el localizador de herramientas lo da \metodo{Backends.tools}. \\
+Pruebas & \clase{ChipSynthTest}: familias, plan, salida real de \texttt{stat}. \\
 \end{ficha}
 
 \subsection{\clase{FpgaConnectionsDialog} e \clase{InstalledBoardsDialog} (paquete \archivo{ui})}
@@ -1704,7 +1816,9 @@ esquema y, si los importadores deben reconocerlo, a \metodo{XdcImporter.kindOf},
 \subsection{Probar sin red o sin tocar los datos reales}
 \texttt{UFBR\_DATA=<dir>} usa otro directorio de datos; \texttt{--offline} no se conecta.
 En las pruebas, \texttt{BoardService.at(dir, new BoardServiceTest.FakeNet())} sirve las
-plataformas de \archivo{src/test/resources/ufbr/litex} como si fueran GitHub.
+plataformas de \archivo{src/test/resources/ufbr/litex} como si fueran GitHub, y la tabla USB
+de apio de \archivo{src/test/resources/ufbr/apio}. \texttt{BoardService.at} no lee el apio
+instalado, así que las pruebas no dependen de la máquina.
 
 \subsection{Conectar un puerto que no sigue las convenciones}
 \begin{enumerate}
@@ -1770,7 +1884,7 @@ YAML de \archivo{boards/}.
 \section{Pruebas}
 \label{sec:pruebas}
 
-\texttt{mvn package} ejecuta 199 pruebas en unos 7~s. Ninguna necesita Vivado, internet,
+\texttt{mvn package} ejecuta 216 pruebas en unos 7~s. Ninguna necesita Vivado, internet,
 el flujo libre ni una tarjeta conectada. \clase{GhdlRunnerTest} y tres de \clase{HdlAnalyzerTest} se omiten
 si no hay GHDL.
 
@@ -1785,7 +1899,9 @@ Clase & N.º & Qué comprueba \\
 \clase{LitexImporterTest} & 10 & PYNQ-Z2 y Basys~3 de LiteX pin a pin contra los XDC oficiales; variantes del Arty (diccionario) y de la ULX3S (\texttt{assert} y concatenación); iCE40 y Gowin; conectores, \texttt{Inverted}, \texttt{\_n} y estándares en conflicto; \clase{PartSplit}; el lector de Python \\
 \clase{BoardServiceTest} & 8 & Catálogo con una sola descarga y guardado; candidatas sin las instaladas; instalar, usar y limpiar con \texttt{keep}; la limpieza respeta las recordadas (y deja de hacerlo si se olvida el adaptador); \metodo{KnownProbes.boards}; huella que no coincide; sin conexión; ids de variantes \\
 \clase{BoardsCatalogCommandTest} & 3 & \texttt{boards search/install/list/unkeep/prune/remove}; «recordada» en la lista, \texttt{prune} que la respeta y \texttt{remove} que avisa; \texttt{map} que descarga la tarjeta y borra la anterior \\
-\clase{HwTest}, \clase{DetectCommandTest} & 20 & Lectura de \texttt{/sys}, catálogos y cadena de openFPGALoader~1.1.1, reconocimiento, permisos; \texttt{detect} que descarga la única candidata de internet; \texttt{--remember} que rechaza una tarjeta sin el chip y recuerda la buena, y \texttt{--forget}; cabecera de un \texttt{.bit}, DONE y orden de carga \\
+\clase{HwTest}, \clase{DetectCommandTest} & 26 & Lectura de \texttt{/sys}, catálogos y cadena de openFPGALoader~1.1.1, reconocimiento, permisos; \texttt{detect} que descarga la única candidata de internet; \texttt{--remember} que rechaza una tarjeta sin el chip y recuerda la buena, y \texttt{--forget}; cabecera de un \texttt{.bit}, DONE y orden de carga. Hito R: Basys~3 frente a Arty~A7-35 (la cadena de producto ordena pero no decide ni descarga), una tarjeta descartada por el USB que se puede recordar con aviso, iCEBreaker sin chip reconocida y recordada por USB, ni chip ni USB, solo el chip (\texttt{xc7k70t}), y la lista que dice qué tarjeta parece cada USB \\
+\clase{UsbRecognitionTest} & 8 & Tabla real de apio (SHA-256, líneas, regex, \texttt{--board}), comentarios dentro y fuera de cadenas, \texttt{--list-boards}, relación por nombre y chip (y las que no deben relacionarse), evidencia del USB real de la PYNQ-Z1 (no desempata; descarta la Basys~3), la iCEBreaker por su producto, lo recordado y todos los grados de la respuesta \\
+\clase{ChipSynthTest} & 3 & Familia por el nombre del chip, plan con y sin yosys, ocupación en los dos formatos de \texttt{stat} \\
 \clase{BackendTest} & 18 & XDC con pines, reloj y citas; periodos; part de Xilinx con datos no confiables; plan completo de openxc7 (órdenes exactas, semilla de \texttt{fasm2frames}, nota de Zynq); qué falta (chipdb con su URL, herramientas, paquete); part no publicado o no admitido; solo serie~7; nombres sin espacios; Tcl de Vivado; elección de backend; \clase{BuildRunner} (directorio, entorno, paso que falla, bitstream viejo borrado, programa inexistente); errores de GHDL con la ruta original; \texttt{report.json}; fallo conocido de \texttt{fasm2frames} \\
 \clase{ProgramCommandTest} & 11 & Carga con el adaptador recordado y \texttt{--index-chain 1}; \texttt{--dry-run}; bitstream de otro chip o de otro encapsulado; cadena sin el chip; adaptador recordado como otra tarjeta; cable que hay que elegir; varios adaptadores o ninguno; DONE bajo; sin permiso; \texttt{build --program} que carga solo si compila \\
 \clase{FpgaConnectionsDialogTest} & 4 & Textos de ayuda de la ventana; argumentos de «Cargar» (tarjeta y \texttt{--busdev}); \clase{LineSink} con un carácter partido entre dos escrituras \\

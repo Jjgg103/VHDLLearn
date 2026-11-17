@@ -14,7 +14,7 @@ las descargadas que dejan de usarse, salvo las que se marcan para mantener. Es i
 puede instalar en la máquina de desarrollo); el objetivo es un flujo libre
 (GHDL → yosys → nextpnr → openFPGALoader). Ver `docs/ARCHITECTURE.md`.
 
-## Estado (rama `ufbr-v0.1`, 2026-11-12)
+## Estado (rama `ufbr-v0.1`, 2026-11-17)
 
 | Hito | Qué | Estado |
 |---|---|---|
@@ -23,14 +23,15 @@ puede instalar en la máquina de desarrollo); el objetivo es un flujo libre
 | 2 | Entidad superior: rangos y genéricos, validación con GHDL (`ufbr ports`) | ✔ |
 | 3 | Mapeo de puertos a pines: convenciones, anotaciones, confianza (`ufbr map`) | ✔ |
 | C | Catálogo de internet: importador de LiteX-boards, descarga y limpieza de tarjetas | iniciado |
-| R | Reconocimiento en dos pasos: chip por JTAG + tarjeta por USB | **siguiente** |
+| R | Reconocimiento en dos pasos: chip por JTAG + tarjeta por USB (apio, openFPGALoader); respuesta graduada; iCE40 por USB; `ufbr synth` | ✔ (2026-11-17, sin placa) |
 | 4 | Backends: restricciones, scripts y compilación (`ufbr build [--dry-run]`): openxc7 (libre) y vivado (sin probar) | ✔ |
 | 5 | Informes: tiempos de cada reloj, ocupación, errores de GHDL con la línea del VHDL original | ✔ |
 | 6 | `detect` (CLI y ventana «Conexiones FPGA»), `program` y `build --program` | ✔ |
 | 7 | Validación con placas reales | PYNQ-Z1 ✔ (2026-11-12) |
 
-199 tests en verde. Probado con una PYNQ-Z1 real: `detect` la reconoce (2026-11-11) y
+216 tests en verde. Probado con una PYNQ-Z1 real: `detect` la reconoce (2026-11-11) y
 `ufbr build ... --program` compila y carga diseños que funcionan en ella (2026-11-12).
+El hito R se probó con USB y openFPGALoader simulados: falta repetirlo con la placa.
 
 ## Compilar y ejecutar
 
@@ -69,10 +70,13 @@ La receta para compilar a mano un bitstream de la PYNQ-Z2 está en
 ./ufbr ports top.vhd [--no-ghdl]               # entidad superior: puertos con dirección y ancho
 ./ufbr map top.vhd --board pynq-z2 [--allow-unverified]   # a qué pin va cada bit
 ./ufbr detect [--all]                          # USB conectados; marca los adaptadores JTAG
-./ufbr detect --busdev 3:7 --cable digilent    # lee la cadena JTAG y propone la tarjeta
+                                               # y qué tarjeta parece cada uno por USB
+./ufbr detect --busdev 3:7 --cable digilent    # chip por JTAG + tarjeta por USB: «es esta»,
+                                               # «es una de estas» o «solo sé el chip»
 ./ufbr detect --busdev 3:7 --cable digilent --remember digilent-pynq-z1   # y la recuerda
 ./ufbr detect --busdev 3:7 --forget            # olvida el adaptador
                                                # (si no está instalada, la busca en internet)
+./ufbr synth top.vhd --part xc7z020            # sin tarjeta: síntesis y celdas, sin bitstream
 ```
 
 Tarjetas de internet (se guardan en `~/.local/share/ufbr/`, o en `$UFBR_DATA`):
@@ -129,8 +133,10 @@ y lee la cadena JTAG para encontrar el chip y su posición. Después comprueba D
 Botón **FPGA**, menú **FPGA → Conexiones FPGA...** o **F8**. Lista los USB:
 **verde** = tarjeta reconocida y confirmada; **ámbar** = adaptador JTAG (puede ser
 una FPGA). Seleccionar → elegir el cable → **Reconocer** (lee los IDCODE con
-openFPGALoader) → elegir la tarjeta → **Recordar** (se guarda en
-`~/.config/ufbr/probes.json`). Si en internet hay tarjetas con ese chip que no
+openFPGALoader y compara el USB con la tabla de apio; da «es esta tarjeta», «es una
+de estas» o «solo sé el chip», con las razones) → elegir la tarjeta (la lista va de
+más a menos probable) → **Recordar** (se guarda en `~/.config/ufbr/probes.json`).
+Sin chip (iCE40) reconoce solo por USB. Si en internet hay tarjetas con ese chip que no
 están instaladas, aparecen también («se descargará de internet») y se instalan al
 recordarlas. El botón **Tarjetas instaladas...** abre una ventana para marcar las
 que se mantienen, desinstalar, borrar las no marcadas y buscar y añadir tarjetas
@@ -161,7 +167,7 @@ Lista completa: **`docs/PENDIENTE.md`**. Contexto: `docs/ufbr_guia_tecnica.pdf` 
 ```sh
 cd ~/VHDL_learn/VHDLLearn
 git switch ufbr-v0.1 && git pull
-mvn package                         # 156 tests
+mvn package                         # 216 tests
 source ~/opt/fpga-libre.sh && ./ufbr doctor
 ```
 

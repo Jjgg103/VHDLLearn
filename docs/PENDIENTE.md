@@ -16,9 +16,14 @@ se identifica el **chip**; los pines tienen que salir de una base de datos.
 «Cualquier tarjeta» significa en la práctica «cualquier tarjeta de una base
 grande que se llena sola», y para las que no estén, al menos reconocer el chip.
 
-## Estado al 2026-11-12
+## Estado al 2026-11-17
 
-Rama `ufbr-v0.1`, 199 tests en verde.
+Rama `ufbr-v0.1`, 216 tests en verde.
+
+- **Hito R cerrado (2026-11-17, sin placa)**: reconocimiento en dos pasos. Commits
+  `3a52e11` y `3667c00` y su documentación, **locales, sin push**. Probado con un sysfs y
+  un openFPGALoader falsos, el catálogo real y la tabla real de apio (CLI y GUI en
+  Xvfb); **falta probarlo con la PYNQ-Z1 conectada** (ver hito R).
 
 - **Hito 4 cerrado (2026-11-12)**: `ufbr build [--dry-run]` con los backends
   `openxc7` (libre; genera para la PYNQ-Z1 el mismo bitstream que funcionó en la
@@ -136,18 +141,31 @@ Pendiente:
 - [ ] Mostrar en «Conexiones FPGA» que se está descargando la tarjeta: al recordarla
       se rehace la lista y el mensaje «Descargando...» desaparece.
 
-### R. Reconocimiento en dos pasos — siguiente
+### R. Reconocimiento en dos pasos — **cerrado el 2026-11-17**
 
-- [ ] Paso 1, chip por JTAG (hecho). Paso 2, **tarjeta por USB**: `UsbScanner` ya lee
-      fabricante, producto y número de serie, pero el reconocedor no los usa.
-      Desempatar con ellos las tarjetas con el mismo chip (PYNQ-Z2, Arty Z7-20 y
-      Zybo Z7-20 llevan el mismo xc7z020).
-- [ ] Fuente citada para USB → tarjeta: la lista de tarjetas de openFPGALoader
-      (`--list-boards`: tarjeta, cable y part) y la de apio.
-- [ ] iCE40 no tiene IDCODE por JTAG (se programa por SPI): solo se puede
-      reconocer por USB.
-- [ ] Respuesta graduada: «es esta tarjeta», «es una de estas», «solo sé el chip».
-      Con solo el chip, sintetizar igual y avisar de que faltan los pines.
+Hecho:
+- [x] Paso 1, chip por JTAG. Paso 2, **tarjeta por USB** (`UsbEvidence`): para cada
+      candidata, recordada / producto / VID:PID / nada / contradice, con la cita.
+- [x] Fuentes citadas: `boards.jsonc` de apio-definitions (`ApioBoards`, commit
+      `2fd2c66`, SHA-256 `92992165…`; del apio instalado, de la copia en
+      `catalog/apio-boards.jsonc` o descargado una vez) y `openFPGALoader --list-boards`
+      con `--list-cables`. Relación con los id de LiteX por nombre y chip (conservadora).
+- [x] iCE40 (sin IDCODE): si JTAG no da FPGA, se reconoce por la cadena de producto.
+- [x] Respuesta graduada (`Verdict`): «es esta tarjeta», «es una de estas» (ordenadas),
+      «solo sé el chip» → `ufbr synth <top.vhd> --part <chip>` (síntesis y celdas, sin
+      bitstream). La cadena de producto ordena pero no decide sola; sin buscar en el
+      catálogo, «la única» no se afirma.
+- [x] GUI: veredicto con razones, lista ordenada, reconocimiento por USB y «Recordar» sin IDCODE.
+
+Pendiente:
+- [ ] **Probar con la PYNQ-Z1 conectada**: recordada → «Es esta tarjeta: digilent-pynq-z1»;
+      tras `--forget` → 11 candidatas, ZedBoard descartada, sin elegir sola. Comprobar que el
+      producto real sigue siendo «Digilent Adept USB Device».
+- [ ] **Decidir**: ¿guardar cadenas de producto observadas (la de la PYNQ-Z1 no está en apio)
+      como una fuente nueva «observada por el usuario»? Hoy solo se usan fuentes publicadas.
+- [ ] Backend iCE40: una iCE40 ya se reconoce, pero «Cargar»/`build` fallan sin backend.
+- [ ] `ufbr synth` solo da celdas tras la síntesis; no ocupación tras colocar ni tiempos.
+- [ ] La lista de USB de la GUI aún no dice qué tarjeta parece cada adaptador (el CLI sí).
 
 ### 4. Generación + `--dry-run` — **cerrado el 2026-11-12**
 
@@ -257,7 +275,7 @@ qué había cargado antes y qué LED exactamente.
 ```sh
 cd ~/VHDL_learn/VHDLLearn
 git switch ufbr-v0.1
-mvn package                    # 180 tests
+mvn package                    # 216 tests
 ./ufbr boards check            # ✔ boards/pynq-z2.yaml
 ./ufbr boards search basys     # descarga el catálogo la primera vez
 ./ufbr boards list             # incluidas y descargadas

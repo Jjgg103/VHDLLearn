@@ -64,7 +64,7 @@
   \large Universal FPGA Board Recognition\\[4pt]
   \large Informe técnico: fundamentos, decisiones, fuentes de datos,
   verificación y rendimiento de los hitos 0 a 6, la detección y el catálogo de tarjetas}
-\author{Proyecto VHDLLearn --- rama \texttt{ufbr-v0.1}, hasta el commit \texttt{67067ef}}
+\author{Proyecto VHDLLearn --- rama \texttt{ufbr-v0.1}, hasta el commit \texttt{3667c00}}
 \date{9 a 12 de noviembre de 2026}
 
 \begin{document}
@@ -95,8 +95,12 @@ restricciones y compila hasta el mismo bitstream, comprueba los tiempos de cada 
 los errores con la línea del VHDL; \texttt{ufbr program} lo carga tras comprobar que bitstream,
 adaptador y chip son los de la tarjeta. Con la PYNQ-Z1 conectada, \texttt{ufbr build
 --program} compiló y cargó un diseño que funcionó en la placa. Por el camino apareció un fallo
-no determinista en una herramienta de openXC7. Termina con la verificación (195 pruebas), el
-rendimiento medido, las limitaciones y los próximos pasos.
+no determinista en una herramienta de openXC7. El 17 de noviembre, el hito~R añadió el
+segundo paso del reconocimiento: tras el chip, el adaptador USB, comparado con dos fuentes
+citadas (la tabla de apio y \texttt{openFPGALoader --list-boards}); la respuesta pasa a ser
+graduada («es esta tarjeta», «es una de estas», «solo sé el chip»), una iCE40 se reconoce solo
+por USB y \texttt{ufbr synth} sintetiza para un chip sin tarjeta. Termina con la verificación
+(216 pruebas), el rendimiento medido, las limitaciones y los próximos pasos.
 \end{abstract}
 
 \tableofcontents
@@ -185,6 +189,13 @@ llena sola», y para las demás, al menos reconocer el chip. El USB da alguna pi
 (fabricante, producto, número de serie del adaptador), pero muchas tarjetas comparten el
 mismo adaptador: la PYNQ-Z1 se presenta como «Digilent Adept USB Device», igual que otras
 tarjetas de Digilent con el mismo chip.
+
+Por eso el reconocimiento tiene dos pasos (hito~R). El primero, JTAG, da el chip y la lista de
+tarjetas que lo llevan. El segundo mira el USB del adaptador: su VID:PID (qué chip USB lleva) y
+su cadena de producto (un texto que el fabricante graba en la memoria del adaptador). Cuando
+una fuente dice que una tarjeta usa otro VID:PID u otra cadena, se aparta; cuando la cadena
+coincide, esa tarjeta pasa delante. Las iCE40 no tienen IDCODE (se programan por SPI, no por
+JTAG), así que para ellas el USB es el único paso posible.
 
 \subsection{Tiempos: cuánto puede ir de rápido un diseño}
 \label{sec:fundamentos-tiempos}
@@ -623,6 +634,28 @@ mapeo, de los pines de LiteX y del flujo libre a la vez.
     LED del segundo diseño).
 \end{itemize}
 
+\subsection{Hito R: reconocimiento en dos pasos (17 de noviembre)}
+
+\begin{itemize}
+  \item \textbf{Fuentes USB citadas}: \archivo{boards.jsonc} de \texttt{FPGAwars/apio-definitions}
+    (commit \texttt{2fd2c66}, SHA-256 \texttt{92992165\ldots}; 109 tarjetas, 85 con VID:PID y
+    38 con regex de la cadena de producto) y \texttt{openFPGALoader --list-boards} (cable y part
+    de cada tarjeta; el VID:PID del cable sale de \texttt{--list-cables}). Cada razón que da UFBR
+    lleva su cita (\texttt{apio boards.jsonc:1099 (\ldots)}). La tabla se lee del apio instalado,
+    de una copia guardada o se descarga una vez (36~KB) y solo se acepta con su SHA-256.
+  \item \textbf{Respuesta graduada} en \texttt{ufbr detect} y en «Conexiones FPGA»: «Es esta
+    tarjeta», «Es una de estas» (ordenadas, con las razones) o «Solo sé el chip», y aparte las
+    «Descartadas por el USB». Solo se descarga sola una tarjeta cuando la respuesta es «es esta».
+  \item \textbf{Sin chip}: si JTAG no da ninguna FPGA, se reconoce por la cadena de producto
+    (la iCEBreaker dice «iCEBreaker V1.0e»). Se puede recordar sin IDCODE; se guarda el part.
+  \item \textbf{La lista de USB} (\texttt{ufbr detect} sin \texttt{--busdev}) dice qué tarjeta
+    parece cada adaptador por su cadena de producto.
+  \item \textbf{\texttt{ufbr synth <top.vhd> --part <chip>}}: para «solo sé el chip». Sintetiza
+    con \texttt{yosys -m ghdl} y la orden de la familia (\texttt{synth\_xilinx},
+    \texttt{synth\_ice40}, \texttt{synth\_ecp5}, \texttt{synth\_gowin}) y muestra las celdas.
+    Sin pines no hay colocación ni bitstream, y lo dice.
+\end{itemize}
+
 \subsection{Historial de commits}
 
 \begin{center}
@@ -651,13 +684,16 @@ mapeo, de los pines de LiteX y del flujo libre a la vez.
 \commit{95f879b} & UFBR: \texttt{ufbr detect --remember <id>} y \texttt{--forget} \\
 \commit{47e7398} & Documentación de \texttt{ufbr detect --remember} y \texttt{--forget} \\
 \commit{67067ef} & GUI: botón «Cargar» en la ventana «Conexiones FPGA» \\
+\commit{275858f} & Documentación del botón «Cargar» de la GUI \\
+\commit{3a52e11} & UFBR hito~R: reconocimiento en dos pasos (chip por JTAG, tarjeta por USB) \\
+\commit{3667c00} & UFBR hito~R: sin buscar en el catálogo no se afirma «es esta tarjeta» \\
 \bottomrule
 \end{tabularx}
 \end{center}
 
 Todos están en la rama \texttt{ufbr-v0.1}, creada desde \texttt{main} (\commit{30ae3a5}), y
-publicados en GitHub (\texttt{origin/ufbr-v0.1}) hasta \commit{47e7398}, el 12 de noviembre.
-\commit{67067ef} y esta actualización de la documentación se publican después.
+publicados en GitHub (\texttt{origin/ufbr-v0.1}) hasta \commit{275858f}. Los dos commits del
+hito~R y esta actualización de la documentación están solo en local.
 
 %======================================================================
 \section{Fuentes de datos y hallazgos}
@@ -874,12 +910,57 @@ reprodujo; si vuelve a pasar, conviene anotar cuánto llevaba encendida la tarje
 había cargado antes.
 \end{hallazgo}
 
+\subsection{Hallazgos del reconocimiento en dos pasos}
+\label{sec:hallazgos-r}
+
+\begin{hallazgo}[El USB de la PYNQ-Z1 no desempata]
+Ninguna de las tarjetas con xc7z020 tiene regex de producto en apio: PYNQ-Z1, PYNQ-Z2, Arty~Z7-20
+y Zybo~Z7-20 solo dan 0403:6010, el FT2232 que comparten decenas de tarjetas. Con el adaptador
+de la PYNQ-Z1 del usuario («Digilent Adept USB Device») y el catálogo real, \texttt{ufbr detect}
+responde «Es una de estas tarjetas — 11 tarjetas encajan con el chip; su USB (VID:PID
+compartido) no desempata», con cinco marcadas «USB compatible» y la ZedBoard descartada (apio
+le da 0403:6014, un FT232H). Es la respuesta correcta: el dato no está. Una vez recordada, la
+respuesta es «Es esta tarjeta» por eso. (Comprobado con un openFPGALoader falso que imprime la
+cadena real; la placa no estaba conectada.)
+\end{hallazgo}
+
+\begin{hallazgo}[La cadena de producto ordena; no decide]
+apio da a la Basys~3 la regex \texttt{\^{}Digilent USB Device*} (que, leída al pie de la letra,
+pide «Digilent USB Devic» seguido de cualquier número de «e») y ninguna a la Arty~A7. La primera
+versión del hito daba la Basys~3 por segura si el adaptador decía «Digilent USB Device» y
+la descargaba, aunque había 18 tarjetas más con el xc7a35t de las que no se sabe cómo se
+presenta su adaptador. Se cambió antes del commit: una coincidencia de producto pone la
+tarjeta primera, «la más probable», y solo es «es esta» si las demás quedan descartadas.
+\end{hallazgo}
+
+\begin{hallazgo}[«La única» depende de dónde se busca]
+Con \texttt{--offline}, la única tarjeta con xc7z020 de la base local es la PYNQ-Z2 incluida,
+y \texttt{detect} respondía «Es esta tarjeta: pynq-z2» con el adaptador y la cadena de una PYNQ-Z1 (simulados). Se corrigió
+(\commit{3667c00}): si no se buscó en el catálogo, la única candidata es «una de estas» y se
+avisa de que puede haber otras. Lo recordado por el usuario sigue valiendo sin red.
+\end{hallazgo}
+
+\begin{hallazgo}[Relacionar tablas que no comparten nombres]
+apio (\texttt{pynq-z1}), openFPGALoader (\texttt{pynq\_z1}) y LiteX-boards
+(\texttt{digilent-pynq-z1}) nombran distinto la misma tarjeta. UFBR las relaciona si el
+nombre coincide sin el prefijo del fabricante ni los guiones \emph{y} el chip coincide. Es
+conservador: \texttt{alhambra-ii} de apio no se relaciona con \texttt{fpgawars-alhambra2} de
+LiteX, ni \texttt{arty} de openFPGALoader (una Arty~A7) con la Arty~Z7. Una relación que falta
+solo hace que el USB no diga nada de esa tarjeta; nunca la descarta.
+\end{hallazgo}
+
+\begin{hallazgo}[openFPGALoader y el cable de la PYNQ-Z1]
+\texttt{--list-boards} da a la \texttt{pynq\_z1} el cable \texttt{ft2232}; con la placa del
+usuario se usó \texttt{digilent} y funcionó. Los dos son 0403:6010, así que para el segundo
+paso no hay contradicción.
+\end{hallazgo}
+
 %======================================================================
 \section{Verificación}
 
 \subsection{Pruebas automáticas}
 
-\texttt{mvn package} ejecuta 199 pruebas, todas sin Vivado, sin internet, sin el flujo libre
+\texttt{mvn package} ejecuta 216 pruebas, todas sin Vivado, sin internet, sin el flujo libre
 y sin tarjeta (las que usan GHDL se omiten si no está instalado; aquí se ejecutaron todas):
 
 \begin{center}
@@ -900,7 +981,9 @@ Clase & Pruebas & Tiempo (s) \\
 \clase{SourceCitationsTest} & 9 & 0,07 \\
 \clase{PynqZ2BoardTest} & 6 & 0,13 \\
 \clase{BoardServiceTest} & 8 & 0,78 \\
-\clase{DetectCommandTest} & 7 & 0,15 \\
+\clase{DetectCommandTest} & 13 & 0,79 \\
+\clase{UsbRecognitionTest} & 8 & 0,11 \\
+\clase{ChipSynthTest} & 3 & 0,01 \\
 \clase{ConstEvalTest} & 4 & 0,01 \\
 \clase{ProcessRunnerTest} & 4 & 1,04 \\
 \clase{ExecutablesTest} & 3 & 0,03 \\
@@ -909,7 +992,7 @@ Clase & Pruebas & Tiempo (s) \\
 \clase{FpgaConnectionsDialogTest} & 4 & 0,04 \\
 \clase{ArchitectureTest} & 1 & 0,03 \\
 \midrule
-Total & 199 & \\
+Total & 216 & \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -955,6 +1038,9 @@ de 1~s. Las pruebas más importantes para la seguridad son:
     otro encapsulado, una cadena JTAG sin el chip de la tarjeta y un adaptador recordado como
     otra tarjeta; DONE bajo es un fallo. Con un openFPGALoader falso que apunta con qué
     argumentos lo llaman, se comprueba que la carga va a la posición~1 de la cadena del Zynq.
+  \item \textbf{No afirmar de más} (hito~R): con la tabla real de apio, la cadena de producto
+    de la Basys~3 la pone primera pero no la elige ni la descarga; sin buscar en el catálogo la
+    única instalada es «una de estas»; si el USB contradice a todas, no se descarta ninguna.
 \end{itemize}
 
 \subsection{Pruebas manuales}
@@ -1020,6 +1106,27 @@ de 1~s. Las pruebas más importantes para la seguridad son:
     lo que dice el VHDL, y SW0 cambia el sentido. Con la tarjeta conectada,
     \texttt{program --dry-run} pasa las tres comprobaciones y elige la posición~1 de la
     cadena. Ver el hallazgo de la primera carga (§\ref{sec:hallazgos-compilacion}).
+  \item \textbf{Hito~R sin tarjeta} (17 de noviembre; la PYNQ-Z1 estaba desconectada y no hay
+    ninguna iCE40). Se montó un \archivo{/sys/bus/usb/devices} falso con dos adaptadores
+    0403:6010 («Digilent USB Device» y «iCEBreaker V1.0e»), un openFPGALoader falso que imprime
+    las listas reales de la v1.1.1 y una cadena xc7a35 para el primero y falla en el segundo, y
+    se usaron el catálogo real de LiteX-boards y la tabla real de apio, con datos y
+    configuración en un directorio aparte.
+    \begin{itemize}
+      \item CLI: la lista marca «por USB puede ser Basys3 (Xilinx, Artix7) (apio)» y «\ldots{}
+        iCEBreaker (apio)»; con el xc7a35 da 19 candidatas con la Basys~3 primera y la
+        \texttt{alinx-ax7035} descartada (apio le da 0403:6014); la iCEBreaker se reconoce,
+        se descarga y se recuerda sin IDCODE. Con la cadena del Zynq y el producto de la
+        PYNQ-Z1, el resultado del hallazgo de §\ref{sec:hallazgos-r}.
+      \item GUI en un X virtual (Xvfb): «Reconocer» con el cable \texttt{digilent} muestra el
+        veredicto con sus razones y la lista «Tarjeta» ordenada con la Basys~3 primera y sin
+        preseleccionar; con la iCEBreaker, «Es esta tarjeta: icebreaker», «Recordar» la
+        descarga y la fila pasa a verde. Se corrigió que «Estado» mostrara \texttt{null} como
+        IDCODE de una tarjeta reconocida por USB, y una línea repetida.
+      \item \texttt{ufbr synth} con yosys real: un contador de 24 bits da, para
+        \texttt{xc7z020}, 1~BUFG, 6~CARRY4, 24~FDRE, 1~IBUF, 1~INV y 4~OBUF (37 celdas, 2,2~s),
+        y para \texttt{ice40up5k}, 22~SB\_CARRY, 24~SB\_DFF y 24~SB\_LUT4 (70 celdas, 0,5~s).
+    \end{itemize}
 \end{itemize}
 
 %======================================================================
@@ -1118,6 +1225,14 @@ Lo que UFBR añade al flujo (arrancar, cargar la tarjeta, analizar el VHDL, escr
 leer el informe) es lo que tarda \texttt{--dry-run}, unos 0,6~s; el resto son las
 herramientas. La carga en la tarjeta no se ha medido.
 
+\subsection{Reconocimiento en dos pasos}
+
+Con el entorno falso de §\ref{sec:verif-manual} (el openFPGALoader falso responde al
+instante), \texttt{ufbr detect --busdev 3:7 --cable digilent} tarda entre 0,95 y 1,03~s con el
+catálogo ya guardado (tres medidas) y entre 0,53 y 0,63~s con \texttt{--offline}; la
+diferencia es leer el índice del catálogo. Leer la tabla de apio (36~KB) no se distingue del
+ruido. Con una tarjeta real hay que sumar lo que tarde openFPGALoader en leer la cadena.
+
 \subsection{Dónde se va el tiempo}
 
 \texttt{version} muestra el coste del arranque de la JVM, unos 36~ms. \texttt{import} añade
@@ -1154,6 +1269,12 @@ Los hitos~4 a~6 añaden 2\,258 líneas de código (2\,153 en clases nuevas: el p
 \archivo{build/<tarjeta>/} unos 22~MB con el diseño de prueba: casi todo es la netlist JSON
 (9,9~MB) y los frames (8,8~MB); el bitstream del xc7z020 ocupa 4~MB.
 
+El hito~R añade 1\,322 líneas en \archivo{src/main} (818 en clases nuevas: \clase{ApioBoards},
+\clase{UsbEvidence}, \clase{Verdict}, \clase{ChipSynth} y \clase{SynthCommand}) y 381 de
+pruebas, más la tabla de apio y la salida de \texttt{--list-boards} como datos de prueba. El
+jar pasa a 4,08~MB, sin dependencias nuevas. En el disco del usuario solo se añade la copia
+de la tabla de apio (36~KB), y solo si apio no está instalado.
+
 %======================================================================
 \section{Limitaciones actuales}
 \label{sec:limites}
@@ -1170,8 +1291,15 @@ Los hitos~4 a~6 añaden 2\,258 líneas de código (2\,153 en clases nuevas: el p
     \texttt{critical\_paths}). Los errores de GHDL salen en inglés.
   \item Una primera carga falló una vez en la PYNQ-Z1 y no se reprodujo
     (§\ref{sec:hallazgos-compilacion}).
-  \item El chip identifica la tarjeta solo si es único: con el xc7z020 hay 12 candidatas y
-    hay que elegir. Los datos USB aún no se usan para desempatar.
+  \item El USB rara vez desempata: las tablas citadas solo dan la cadena de producto de 38
+    tarjetas, y ninguna de las del xc7z020 (§\ref{sec:hallazgos-r}). Con la PYNQ-Z1 siguen
+    saliendo 11 candidatas hasta que el usuario la recuerda. La relación entre las tablas y
+    los id de LiteX se deduce por nombre y chip; si falta, el USB no dice nada de esa tarjeta.
+  \item Una iCE40 ya se reconoce (solo por USB), pero no hay backend iCE40: «Cargar» y
+    \texttt{build} fallarán con «ningún backend sirve». \texttt{ufbr synth} solo da celdas
+    tras la síntesis, no ocupación ni tiempos tras colocar.
+  \item El hito~R no se ha probado con una tarjeta conectada: la PYNQ-Z1 estaba
+    desconectada y no hay ninguna iCE40 (§\ref{sec:verif-manual}).
   \item 15 plataformas de LiteX no se leen, y los conectores (Pmod, Arduino) de LiteX no se
     importan como recursos porque LiteX no da su estándar.
   \item El nombre de una tarjeta descargada sale del nombre del archivo
@@ -1205,10 +1333,13 @@ Los hitos~4 a~6 añaden 2\,258 líneas de código (2\,153 en clases nuevas: el p
     reconocimiento y la carga fuera de la PYNQ-Z1.
   \item \textbf{Avisar a openXC7 del fallo de \texttt{fasm2frames}}, con el diseño que lo
     reproduce (está en \archivo{docs/PENDIENTE.md}), si el usuario lo aprueba.
-  \item \textbf{Hito R}: desempatar con los datos USB y con una fuente citada que relacione
-    tarjeta y cable (\texttt{openFPGALoader --list-boards}, la lista de apio); reconocer
-    iCE40, que no tiene IDCODE por JTAG; responder «es esta», «es una de estas» o «solo sé
-    el chip».
+  \item \textbf{Probar el hito~R con la PYNQ-Z1 conectada}: primero recordada («Es esta
+    tarjeta» por lo recordado) y después tras \texttt{--forget} (deben salir las 11 candidatas
+    con la PYNQ-Z1 entre las «USB compatible»).
+  \item \textbf{Decidir si las cadenas de producto observadas cuentan como fuente}: la de la
+    PYNQ-Z1 («Digilent Adept USB Device») no está en apio. Guardarla exigiría una fuente nueva
+    (una observación del usuario, con fecha y número de serie) y decidir su confianza; hoy UFBR
+    solo usa fuentes publicadas.
   \item \textbf{Tarjeta del flujo 100\,\% libre}: una tarjeta iCE40 o ECP5 permitiría escribir
     y probar sus backends (\texttt{synth\_ice40} + nextpnr-ice40 + icepack, PCF; nextpnr-ecp5
     + ecppack, LPF); las herramientas ya están instaladas.

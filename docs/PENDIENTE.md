@@ -18,7 +18,7 @@ grande que se llena sola», y para las que no estén, al menos reconocer el chip
 
 ## Estado al 2026-11-17
 
-Rama `ufbr-v0.1`, 220 tests en verde, todo subido a GitHub.
+Rama `ufbr-v0.1`, 233 tests en verde, todo subido a GitHub.
 
 ### Para empezar la próxima sesión
 
@@ -26,12 +26,35 @@ Rama `ufbr-v0.1`, 220 tests en verde, todo subido a GitHub.
    observadas como fuente? ¿pines de LiteX como `documented`? ¿hay placa iCE40/ECP5?
 2. **Siguiente trabajo propuesto**, a elegir:
    - conectores Pmod/Arduino como recursos (con el XDC oficial para el estándar de E/S):
-     hace falta para un display de 7 segmentos real u otros módulos;
+     hace falta para un display de 7 segmentos real u otros módulos, y «Adaptar» podría
+     ofrecerlos para los puertos que no caben en LED, interruptores y botones;
+   - verificar el part de la Arty Z7-20 (`xc7z020clg400-1`) contra un documento de Digilent,
+     para que `build` no pida `--allow-unverified`;
    - dibujar los `process` en el panel «Circuito lógico» (hoy se omiten; ver
      «Mejoras menores»);
    - backend iCE40 (si hay placa).
 3. El ejemplo `ejemplos/siete_segmentos/` sirve como prueba rápida de punta a punta:
    `./ufbr build ejemplos/siete_segmentos/siete_seg.vhd -b digilent-pynq-z1 --program`.
+   En otra tarjeta: «Adaptar» (o `./ufbr adapt ... -b <id> -o otro.vhd`) y después cargar.
+
+### «Adaptar» (2026-11-17, tarde)
+
+- **Botón «Adaptar»** junto a «Recordar esta tarjeta» y **`ufbr adapt`** (`f1a26f7`):
+  reescribe el VHDL del editor para la tarjeta reconocida, con vista previa. Alcance elegido
+  por el usuario: conexiones y lógica. Conecta por el nombre (`reloj`, `pulsador`, `luces`...)
+  o la dirección; las salidas que no caben en los LED siguen por los LED RGB; si aun así no
+  caben, puerto `<x>_placa`; constantes de frecuencia y números de ciclos al reloj de la
+  tarjeta (`99_999_999` a 100 MHz → `124_999_999` a 125 MHz). Ver la guía, sección «Adaptar».
+- **Probado en una Digilent Arty Z7-20** (serie 003017A700C3, recordada como
+  `digilent-arty-z7-20`; mismo chip que la PYNQ-Z1): un contador de 100 MHz con 8 LED y el
+  ejemplo de 7 segmentos, adaptados, compilados (con `--allow-unverified`: el part de LiteX
+  no está verificado) y cargados. El usuario confirmó los dos. En esa tarjeta `user_led[0]`
+  es LD0 y LED, SW y BTN son activos a nivel alto.
+- La primera versión tiraba los bits que no cabían en los LED (el 7 segmentos perdía e, f y
+  g); el usuario lo encontró y se corrigió antes del commit.
+- Pendiente de «Adaptar»: los colores de los RGB salen en el orden de la tarjeta (r/g/b en
+  la Arty, b/g/r en la PYNQ-Z2), no los del diseño original; sin frecuencia en una constante
+  o en un comentario «N MHz», los ciclos no se escalan.
 
 ### Lo hecho el 2026-11-17
 

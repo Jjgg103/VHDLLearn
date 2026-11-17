@@ -27,9 +27,10 @@ puede instalar en la máquina de desarrollo); el objetivo es un flujo libre
 | 4 | Backends: restricciones, scripts y compilación (`ufbr build [--dry-run]`): openxc7 (libre) y vivado (sin probar) | ✔ |
 | 5 | Informes: tiempos de cada reloj, ocupación, errores de GHDL con la línea del VHDL original | ✔ |
 | 6 | `detect` (CLI y ventana «Conexiones FPGA»), `program` y `build --program` | ✔ |
-| 7 | Validación con placas reales | PYNQ-Z1 ✔ (2026-11-12) |
+| A | «Adaptar»: reescribe el VHDL para la tarjeta reconocida (conexiones, anchos, reloj) con vista previa (`ufbr adapt`) | ✔ (2026-11-17, probado con una Arty Z7-20) |
+| 7 | Validación con placas reales | PYNQ-Z1 ✔ (2026-11-12), Arty Z7-20 ✔ (2026-11-17) |
 
-220 tests en verde. Probado con una PYNQ-Z1 real: `detect` la reconoce (2026-11-11) y
+233 tests en verde. Probado con una PYNQ-Z1 real: `detect` la reconoce (2026-11-11) y
 `ufbr build ... --program` compila y carga diseños que funcionan en ella (2026-11-12).
 El hito R se probó también con la PYNQ-Z1 real (2026-11-17).
 
@@ -69,6 +70,9 @@ La receta para compilar a mano un bitstream de la PYNQ-Z2 está en
 ./ufbr import tarjeta.xdc --id mi-tarjeta -o boards/mi-tarjeta.yaml   # borrador desde un XDC master
 ./ufbr ports top.vhd [--no-ghdl]               # entidad superior: puertos con dirección y ancho
 ./ufbr map top.vhd --board pynq-z2 [--allow-unverified]   # a qué pin va cada bit
+./ufbr adapt top.vhd --board digilent-arty-z7-20 [-o otro.vhd | --write]
+                                               # reescribe el VHDL para la tarjeta (sin -o ni
+                                               # --write solo muestra los cambios)
 ./ufbr detect [--all]                          # USB conectados; marca los adaptadores JTAG
                                                # y qué tarjeta parece cada uno por USB
 ./ufbr detect --busdev 3:7 --cable digilent    # chip por JTAG + tarjeta por USB: «es esta»,

@@ -90,10 +90,12 @@
   \large Universal FPGA Board Recognition\\[6pt]
   \Large Guía técnica del código\\[4pt]
   \normalsize Arquitectura, modelo de tarjeta, carga y validación, importadores,
-  entidad superior, mapeo de pines, detección, catálogo de tarjetas de internet,
+  entidad superior, mapeo de pines, adaptación del VHDL a la tarjeta, detección,
+  catálogo de tarjetas de internet,
   compilación, informes, programación, línea de comandos, pruebas y recetas}
 \author{Estado del código en el commit \texttt{3667c00} (rama \texttt{ufbr-v0.1}, hitos 0 a 6,
-  detección, catálogo y reconocimiento en dos pasos, hito R)}
+  detección, catálogo y reconocimiento en dos pasos, hito R) y, para «Adaptar», en el
+  commit \texttt{f1a26f7}}
 \date{}
 
 \begin{document}
@@ -102,14 +104,17 @@
 
 \begin{nota}[Cómo usar esta guía]
 La guía se lee con el código abierto al lado. Las referencias del tipo
-\lin{SourceCitations.java}{120} indican archivo y línea en el commit \texttt{3667c00}. Si el
-código cambia, búscalas por el nombre del método.
+\lin{SourceCitations.java}{120} indican archivo y línea en el commit \texttt{3667c00}, salvo
+las de la sección~\ref{sec:adaptar} y de las clases de «Adaptar», que son del commit
+\texttt{f1a26f7}. Si el código cambia, búscalas por el nombre del método.
 \begin{itemize}
   \item Las secciones~\ref{sec:general} a~\ref{sec:repositorio} dan la visión de conjunto.
   \item La sección~\ref{sec:modelo} describe el formato de las tarjetas y la regla de
     confianza, que es el núcleo de la seguridad del hardware.
   \item La sección~\ref{sec:mapeo} explica cómo se lee la entidad superior del VHDL
     (rangos y genéricos) y cómo se decide a qué pin va cada bit.
+  \item La sección~\ref{sec:adaptar} explica «Adaptar»: cómo se reescribe el VHDL para que
+    funcione en la tarjeta reconocida.
   \item La sección~\ref{sec:catalogo} explica cómo se reconoce la tarjeta conectada y cómo
     se descargan, se guardan y se borran las tarjetas del catálogo de internet.
   \item La sección~\ref{sec:compilacion} explica cómo se compila hasta el bitstream, cómo se
@@ -315,8 +320,9 @@ VHDLLearn/
     │   ├── util/            Executables, ProcessRunner
     │   ├── vhdl/            VhdlParser, Design, ConstEval (compartidos con la GUI)
     │   ├── ghdl/ ...        (VHDLLearn)
-    │   ├── ui/              ... FpgaConnectionsDialog, InstalledBoardsDialog
-    │   └── ufbr/{cli, model, board, importer, tools, hdl, mapping, hw, litex, store, backend}
+    │   ├── ui/              ... FpgaConnectionsDialog, InstalledBoardsDialog, AdaptDialog
+    │   └── ufbr/{cli, model, board, importer, tools, hdl, mapping, adapt,
+    │             hw, litex, store, backend}
     ├── main/resources/ufbr/board.schema.json
     └── test/
         ├── java/com/vhdllearn/{util, ghdl, vhdl, ufbr/...}
@@ -687,6 +693,154 @@ puerto, el nombre del bit (\texttt{led[3]}), el destino legible (\texttt{led[3]}
 cita), el \clase{Clock} si el destino es un reloj, el origen (anotación o convención) y una
 explicación breve. \metodo{clocks()} (\lin{Mapping.java}{49}) da los relojes usados, que el
 backend necesitará para su \texttt{create\_clock}.
+
+%======================================================================
+\section{Adaptar el VHDL a la tarjeta}
+\label{sec:adaptar}
+
+El mapeo (sección~\ref{sec:mapeo}) solo \emph{comprueba}: si un puerto se llama
+\texttt{luces} o tiene más bits que LED la tarjeta, da un error y pide una anotación.
+«Adaptar» da el paso siguiente: \emph{reescribe} el VHDL para que se pueda compilar y cargar
+en la tarjeta reconocida, y enseña los cambios antes de aplicarlos. Está en el paquete
+\archivo{ufbr.adapt}, sin dependencias de la GUI, y se usa desde la ventana «Conexiones FPGA»
+(botón «Adaptar») y desde el CLI (\texttt{ufbr adapt}).
+
+\begin{nota}[Qué no cambia]
+Los pines siguen saliendo solo de la descripción de la tarjeta: «Adaptar» escribe
+\emph{anotaciones} (\texttt{-- ufbr: resource=...}), que el \clase{Mapper} comprueba como
+cualquier otra. La lógica del diseño no se toca: un puerto que hay que recortar o invertir
+pasa a ser una señal interna con el mismo nombre, y el puerto nuevo se conecta con una
+asignación concurrente al final de la arquitectura.
+\end{nota}
+
+\subsection{El proceso}
+
+\metodo{Adaptation.run} (\lin{Adaptation.java}{37}) analiza el código con
+\clase{HdlAnalyzer}, llama a \metodo{Adapter.adapt} y vuelve a analizar y a mapear el texto
+adaptado (con GHDL si está y sin \texttt{--allow-unverified}). Separa lo que no se pudo
+adaptar (\texttt{notDone}, con las líneas del original) de lo que queda mal en el texto
+adaptado (\texttt{remaining}, con las líneas nuevas); \metodo{ready} es verdadero si el
+resultado se puede compilar y cargar tal cual.
+
+\metodo{Adapter.run} (\lin{Adapter.java}{177}):
+
+\begin{enumerate}
+  \item \textbf{Qué ya se conecta.} Ejecuta el \clase{Mapper} con las anotaciones que haya,
+    con \texttt{allowUnverified = true}: un dato dudoso de la tarjeta no se arregla
+    adaptando. Un puerto con todos sus bits asignados y sin errores en su línea no se toca, y
+    sus pines se apuntan como ocupados. Un puerto con una anotación que no vale tampoco se
+    toca: se avisa para que la corrija el usuario. Por eso adaptar dos veces no cambia nada
+    la segunda.
+  \item \textbf{Cada puerto pendiente} (\metodo{adaptPort}, \lin{Adapter.java}{246}). El
+    \emph{papel} sale del nombre (\metodo{role}, \lin{Adapter.java}{1012}; las palabras están
+    en \texttt{HINTS}, \lin{Adapter.java}{99}) y debe cuadrar con la dirección:
+\end{enumerate}
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Papel & Palabras (por trozos del nombre) & Recursos, en orden \\
+\midrule
+reloj & \texttt{clk}, \texttt{clock}, \texttt{reloj}, \texttt{mclk}\ldots{} (\texttt{in}, 1 bit) & un reloj de la tarjeta \\
+reinicio & \texttt{rst}, \texttt{reset}, \texttt{reinicio}, \texttt{rstn}\ldots & botón, interruptor \\
+botón & \texttt{btn}, \texttt{boton}, \texttt{pulsador}, \texttt{tecla}, \texttt{key}\ldots & botón, interruptor \\
+interruptor & \texttt{sw}, \texttt{interruptor}, \texttt{selector}, \texttt{sel}, \texttt{entrada}\ldots & interruptor, botón \\
+luz & \texttt{led}, \texttt{luz}, \texttt{luces}, \texttt{salida}\ldots{} (\texttt{out}) & LED (y LED RGB) \\
+sin pista & --- & \texttt{out}: LED; \texttt{in}: interruptor, botón \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{enumerate}
+  \setcounter{enumi}{2}
+  \item \textbf{Elegir el recurso.} Manda el primer tipo con pines libres: dentro de él, el
+    recurso donde el puerto cabe entero o, si no cabe en ninguno, el que tiene más libres.
+    Unos interruptores no se vuelven botones por faltar bits, porque se comportan distinto.
+    Un \texttt{inout} no se adapta.
+  \item \textbf{Elegir los pines} (\metodo{connect}, \lin{Adapter.java}{375}). Cada pin libre
+    es un \clase{Slot} (recurso y \clase{PinSpec}, que se escribe \texttt{led[2]} o
+    \texttt{rgb\_led0.g}). Una \emph{salida} que no cabe en los LED sigue por las demás luces
+    libres (\texttt{LIGHTS}, \lin{Adapter.java}{368}: LED y LED RGB), en el orden de la
+    descripción de la tarjeta. Si se puede, el bit~$i$ va al índice~$i$
+    (\metodo{choose}, \lin{Adapter.java}{469}); si no, a los libres en orden, del bit menos
+    significativo al más.
+  \item \textbf{Escribir.} \metodo{annotateBits} (\lin{Adapter.java}{497}) pone una sola
+    anotación en la línea del puerto si un recurso entero encaja bit a bit
+    (\texttt{-- ufbr: resource=led}); si no, una línea por bit
+    (\texttt{-- ufbr: port=led(4) resource=rgb\_led0.r}). Si en la línea hay varios puertos,
+    la anotación va aparte, con \texttt{port=}.
+  \item \textbf{Puerto \texttt{\_placa}}, solo si aun así faltan pines o el recurso es activo
+    a nivel bajo (con dato confiable). \metodo{renamePort} (\lin{Adapter.java}{577}) renombra
+    el puerto en su declaración y, si hay que recortar, cambia su rango a
+    \texttt{(k-1 downto 0)}; sabe separar una declaración de varios nombres
+    (\texttt{a, b : in ...}) y una línea con varias declaraciones. \metodo{writeWrappers}
+    (\lin{Adapter.java}{742}) declara la señal interna tras el \texttt{is} de la arquitectura y
+    escribe las asignaciones antes de su \texttt{end} (\metodo{architecture},
+    \lin{Adapter.java}{691}). Las salidas muestran los bits bajos; en las entradas, los bits
+    que sobran valen \texttt{'0'}.
+  \item \textbf{Reloj} (\metodo{adaptClock}, \lin{Adapter.java}{760}). Con la frecuencia del
+    reloj usado (si es confiable):
+    \begin{itemize}
+      \item las constantes y genéricos enteros o reales cuyo nombre habla de frecuencia
+        (\texttt{CLK\_HZ}, \texttt{FREC\_RELOJ}\ldots, pero no \texttt{CLK\_DIV} ni
+        \texttt{MAX\_COUNT}: \texttt{NOT\_FREQ}, \lin{Adapter.java}{112}), entre 1~MHz y
+        10~GHz, pasan a la frecuencia de la tarjeta;
+      \item la frecuencia para la que se escribió el diseño sale de esas constantes o, si no
+        hay, de un único valor «\texttt{N MHz}» en los comentarios;
+      \item si se conoce y es otra, cada literal entero $\ge 10\,000$ (\texttt{MIN\_CYCLES},
+        \lin{Adapter.java}{65}) se escala con \metodo{scale} (\lin{Adapter.java}{899}),
+        respetando el «$-1$» de las cuentas: \texttt{99\_999\_999} a 100~MHz pasa a
+        \texttt{124\_999\_999} a 125~MHz. Se avisa si el número nuevo necesita más bits;
+      \item si no se conoce, no se cambia nada y se avisa con los literales sospechosos.
+    \end{itemize}
+\end{enumerate}
+
+El texto se edita con \clase{Lines}, que guarda las sustituciones y las líneas insertadas
+antes o después de cada línea \emph{original}: todos los números de línea de los cambios son
+los del archivo de partida. Se conservan los finales de línea CRLF.
+
+\subsection{Ejemplo}
+
+El ejemplo de 7 segmentos, escrito para la PYNQ-Z1 (10 luces en \texttt{user\_led}), en una
+Arty Z7-20 (4 en \texttt{user\_led}, más \texttt{rgb\_led0} y \texttt{rgb\_led1}):
+
+\begin{lstlisting}
+$ ./ufbr adapt ejemplos/siete_segmentos/siete_seg.vhd -b digilent-arty-z7-20
+Cambios para digilent-arty-z7-20:
+  línea 39  [Conexión] 'led' → user_led[3..0] + rgb_led0.r/g/b + rgb_led1.r/g/b (por el nombre)
+
+     led : out std_logic_vector(9 downto 0)
++    -- ufbr: port=led(0) resource=user_led[0]
+     ...
++    -- ufbr: port=led(9) resource=rgb_led1.b
+\end{lstlisting}
+
+Y un contador escrito para una placa de 100~MHz con 8 LED (\texttt{reloj}, \texttt{reinicio},
+\texttt{pausa}, \texttt{luces}) da \texttt{reloj} \flecha{} \texttt{clk125},
+\texttt{reinicio} \flecha{} \texttt{user\_btn[0]}, \texttt{pausa} \flecha{}
+\texttt{user\_sw[0]}, \texttt{luces} \flecha{} los 4 LED y los 4 primeros canales RGB, y
+\texttt{99\_999\_999} \flecha{} \texttt{124\_999\_999}.
+
+\subsection{En la GUI}
+
+\begin{itemize}
+  \item El botón «Adaptar» está junto a «Recordar esta tarjeta». \metodo{adaptBoardId}
+    (\lin{FpgaConnectionsDialog.java}{908}) da la tarjeta: la candidata elegida tras
+    «Reconocer» si ya está instalada, o la recordada del adaptador. Una tarjeta de internet
+    aún sin instalar hay que recordarla antes (lo dice el texto de ayuda).
+  \item \metodo{adaptSelected} (\lin{FpgaConnectionsDialog.java}{929}) toma el texto del
+    editor por \clase{EditorAccess} (\lin{FpgaConnectionsDialog.java}{147}; lo crea
+    \clase{MainWindow}) y ejecuta \metodo{Adaptation.run} en un \texttt{SwingWorker}, porque
+    llama a GHDL.
+  \item \clase{AdaptDialog} (\lin{AdaptDialog.java}{46}), modal: estado (listo o no), cambios
+    con su línea y su motivo, «No se pudo adaptar solo», «Notas», lo que queda mal y las
+    líneas cambiadas con \clase{LineDiff}, en colores, con tres líneas de contexto.
+  \item «Aplicar al editor» comprueba que el texto del editor no ha cambiado entretanto y
+    llama a \metodo{VhdlEditorPanel.replaceText} (\lin{VhdlEditorPanel.java}{251}): solo
+    reescribe el trozo entre el prefijo y el sufijo comunes, como \emph{una} edición
+    compuesta (un Ctrl+Z la deshace entera), y deja el cursor en la misma línea. El dibujo
+    del circuito se actualiza como con cualquier edición. El archivo no se guarda.
+\end{itemize}
 
 %======================================================================
 \section{Detección y catálogo de tarjetas}
@@ -1658,6 +1812,30 @@ Entrada & El código y el nombre del archivo para los mensajes. GHDL llega como 
 \clase{Mapping} & Resultado inmutable: \metodo{assignments}, \metodo{problems}, \metodo{unverified}, \metodo{ok}, \metodo{clocks}. Es la entrada de los backends (\clase{XdcWriter}) y de \clase{NextpnrReport}, que necesita saber qué relojes restringió UFBR. \\
 \end{ficha}
 
+\subsection{\clase{Adapter}, \clase{Adaptation}, \clase{LineDiff} y \clase{AdaptCommand}}
+\begin{ficha}
+Rol & «Adaptar» (sección~\ref{sec:adaptar}). \clase{Adapter} es un objeto por llamada a
+  \metodo{adapt}: guarda las líneas, los pines ocupados, las declaraciones y asignaciones
+  pendientes y el reloj elegido. \\
+Resultado & \clase{Adapter.Result}: original, adaptado, \clase{Change} (tipo, línea del
+  original, texto) y problemas. Tipos: \texttt{CONNECTION}, \texttt{WIDTH}, \texttt{LEVEL},
+  \texttt{CLOCK}, \texttt{CYCLES}. \\
+\clase{LineDiff} & Subsecuencia común más larga por líneas (\lin{LineDiff.java}{21}); primero
+  lo que se quita y luego lo que lo sustituye. \metodo{unified} (\lin{LineDiff.java}{56}) es
+  el formato del CLI. \\
+\clase{AdaptCommand} & \texttt{ufbr adapt} (\lin{AdaptCommand.java}{44}): busca la tarjeta
+  como \texttt{map} (descargándola si está en el catálogo), escribe los cambios y el diff, y
+  solo escribe el archivo con \texttt{--write} o \texttt{-o}. Código~0 si el resultado está
+  listo. \\
+Pruebas & \clase{AdapterTest} (sección~\ref{sec:pruebas}). \\
+\end{ficha}
+
+\subsection{\clase{AdaptDialog} (paquete \archivo{ui})}
+\begin{ficha}
+Rol & Vista previa de «Adaptar» y botón «Aplicar al editor». Sin lógica propia: muestra una
+  \clase{Adaptation}. \\
+\end{ficha}
+
 \subsection{\clase{ExternalTool}, \clase{ToolInventory}, \clase{ToolLocator}, \clase{Executables}, \clase{ProcessRunner}}
 \begin{ficha}
 \clase{ExternalTool} & Catálogo neutral: ejecutable, función (\texttt{HDL\_FRONTEND}, \texttt{SYNTHESIS}, \texttt{PLACE\_AND\_ROUTE}, \texttt{BITSTREAM}, \texttt{PROGRAMMER}, \texttt{VENDOR\_SUITE}), argumentos de versión y descripción. Desde el hito~4 incluye \texttt{fasm2frames} y \texttt{xc7frames2bit}. \\
@@ -1836,6 +2014,23 @@ nueva no debe elegir nunca entre varios candidatos: si hay más de uno, tiene qu
 error que pide anotar. Añade un caso a \clase{MapperTest}, con la PYNQ-Z2 o con una
 tarjeta sintética (\metodo{board(...)} en la propia prueba).
 
+\subsection{Llevar un diseño de otra placa}
+\begin{enumerate}
+  \item Conecta la tarjeta, «Reconocer» y elige (o usa la recordada).
+  \item «Adaptar»: revisa los cambios. Si el diseño cuenta ciclos y no hay constante de
+    frecuencia, escribe antes un comentario con el reloj original (\texttt{-- 100 MHz}).
+  \item «Aplicar al editor», guarda y «Cargar».
+\end{enumerate}
+Desde el CLI: \texttt{./ufbr adapt top.vhd -b <id> -o top\_<id>.vhd}. Si el diseño tiene un
+banco de pruebas y se creó un puerto \texttt{\_placa}, el banco tendrá que usar el nombre
+nuevo: guarda la versión adaptada aparte.
+
+\subsection{Agregar una palabra a «Adaptar»}
+Los papeles están en \texttt{HINTS} (\lin{Adapter.java}{99}) y los nombres que no son de
+frecuencia, en \texttt{NOT\_FREQ}. Una palabra solo cuenta como trozo entero del nombre
+(\texttt{luces\_2} da \texttt{luces}), salvo \texttt{clk}, que cuenta dentro de cualquier
+nombre. Añade un caso a \clase{AdapterTest}.
+
 \subsection{Compilar y cargar en una tarjeta}
 \begin{lstlisting}
 ./ufbr map top.vhd -b digilent-pynq-z1                  # comprobar antes a qué pin va cada bit
@@ -1884,7 +2079,7 @@ YAML de \archivo{boards/}.
 \section{Pruebas}
 \label{sec:pruebas}
 
-\texttt{mvn package} ejecuta 216 pruebas en unos 7~s. Ninguna necesita Vivado, internet,
+\texttt{mvn package} ejecuta 233 pruebas en unos 8~s. Ninguna necesita Vivado, internet,
 el flujo libre ni una tarjeta conectada. \clase{GhdlRunnerTest} y tres de \clase{HdlAnalyzerTest} se omiten
 si no hay GHDL.
 
@@ -1908,6 +2103,7 @@ Clase & N.º & Qué comprueba \\
 \clase{PynqZ2BoardTest} & 6 & Tarjeta real: sin avisos, datos principales, polaridad no inventada, cruce con \texttt{part0\_pins.xml}, golden contra el importador, copia del jar \\
 \clase{UfbrCliTest} & 27 & Ayuda, versión, códigos de salida, \texttt{doctor} con un localizador falso, \texttt{boards}, \texttt{check} de un YAML manipulado, \texttt{import}, \texttt{ports}, \texttt{map} (tabla, error sin tabla parcial, \texttt{--allow-unverified}, errores de uso) y \texttt{build} (\texttt{--dry-run} sin escribir nada, ejecución, errores del log o su final, tiempos que no se cumplen con y sin \texttt{--allow-timing-fail}, mapeo con errores, errores de uso) \\
 \clase{MapperTest} & 20 & Convenciones y alias sobre la PYNQ-Z2, vectores ascendentes y parciales, anotaciones enteras y por bits, errores de anotación, salida sobre un botón, índices y anchos que no encajan, Pmod~A contra Raspberry Pi, HDMI Tx con y sin \texttt{--allow-unverified}, ambigüedades y dirección \texttt{inferred} con tarjetas sintéticas \\
+\clase{AdapterTest} & 13 & Nombres en español sobre la PYNQ-Z2 (reloj, pulsador, selector, luces); adaptar dos veces; lo que ya se conecta; 12 bits sobre 4 LED y 2 RGB (puerto \texttt{\_placa}, bits altos que no se ven); entrada más ancha que los interruptores (ceros); \texttt{a, b : in}; índices que no empiezan en~0; \texttt{CLK\_HZ} y ciclos de 100 a 125~MHz; frecuencia solo en un comentario; sin frecuencia (solo aviso); el ejemplo de la PYNQ-Z1 (los RGB, sin renombrar); \metodo{scale}; con GHDL, que el resultado sea VHDL válido \\
 \clase{HdlAnalyzerTest} & 11 & Puertos y bits de un blinky, \texttt{buffer}, tipos que no van a pines, genérico sin valor, errores dentro y fuera de la entidad, varias entidades; con GHDL: código correcto, error con su línea y columna, puerto con el rango de otro \\
 \clase{VhdlParserRangeTest} & 10 & Rangos con genéricos, constantes y atributos, \texttt{to}/\texttt{downto}, tipos con prefijo, genérico sin valor, constante de paquete, rango nulo, que \texttt{bus} y \texttt{messages} no cambien para la GUI, genéricos de VHDL-2008 \\
 \clase{ConstEvalTest} & 4 & Precedencia (incluido \texttt{-7 mod 3}), literales con base, \texttt{mod}/\texttt{rem} con signo comprobados con GHDL, rechazos \\
@@ -1983,6 +2179,17 @@ hay que añadirlo como segundo fixture.
   \item \textbf{Ruta crítica}: \texttt{critical\_paths} sale vacío en el \archivo{report.json}
     de nextpnr-xilinx, así que no se dice \emph{dónde} está la lógica lenta.
   \item \textbf{Solo SRAM}: no se ofrece escribir la flash.
+  \item \textbf{«Adaptar» y los colores}: los canales RGB se usan en el orden de la
+    descripción de la tarjeta (r/g/b en la Arty Z7-20 de LiteX, b/g/r en la PYNQ-Z2), así que
+    un diseño pensado para otros colores se ve con otros colores. La vista previa lo dice.
+  \item \textbf{«Adaptar» y la frecuencia original}: se deduce de una constante con nombre de
+    frecuencia o de un único «N MHz» en un comentario. Sin ninguno de los dos, los ciclos no
+    se tocan. Un literal $\ge 10\,000$ que no cuente ciclos se escalaría igual (se ve en la
+    vista previa).
+  \item \textbf{«Adaptar» y los bancos de pruebas}: un puerto \texttt{\_placa} cambia la
+    interfaz de la entidad.
+  \item \textbf{«Adaptar» no usa los conectores}: \texttt{inout} y los puertos que no caben en
+    LED, interruptores y botones se quedan con un aviso.
 \end{itemize}
 
 \end{document}

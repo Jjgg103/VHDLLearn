@@ -64,7 +64,7 @@
   \large Universal FPGA Board Recognition\\[4pt]
   \large Informe técnico: fundamentos, decisiones, fuentes de datos,
   verificación y rendimiento de los hitos 0 a 6, la detección y el catálogo de tarjetas}
-\author{Proyecto VHDLLearn --- rama \texttt{ufbr-v0.1}, hasta el commit \texttt{3667c00}}
+\author{Proyecto VHDLLearn --- rama \texttt{ufbr-v0.1}, hasta el commit \texttt{f1a26f7}}
 \date{9 a 12 de noviembre de 2026}
 
 \begin{document}
@@ -302,6 +302,18 @@ reloj) y deja que el usuario lo indique con un comentario cuando el nombre no ba
 \emph{elegir}: si una tarjeta tiene dos relojes o dos grupos de LEDs, adivinar puede
 conectar el diseño a otro sitio sin que nadie lo note. Por eso la convención solo se aplica
 cuando hay un único candidato, y en cualquier otro caso pide la anotación.
+
+\subsection{Llevar un diseño de una placa a otra}
+
+Un diseño escrito para una placa casi nunca funciona tal cual en otra, aunque el chip sea
+el mismo. Cambian tres cosas: los \emph{nombres y la cantidad} de luces, interruptores y
+botones (8 LED en una, 4 en otra); la \emph{frecuencia del reloj} (100~MHz en una Basys~3,
+125~MHz en una PYNQ o una Arty Z7), y con ella todos los tiempos que el diseño cuenta en
+ciclos (un segundo son 100\,000\,000 ciclos en una y 125\,000\,000 en la otra); y, a veces, el
+\emph{nivel activo} (un LED que se enciende con \texttt{'0'}). Hacerlo a mano es repetitivo
+y fácil de equivocar. «Adaptar» lo hace con las mismas garantías que el mapeo: los pines
+siguen saliendo solo de la descripción citada de la tarjeta, porque lo que escribe son
+anotaciones que se comprueban, y la lógica del diseño no se toca.
 
 \subsection{Procedencia de los datos}
 
@@ -656,6 +668,37 @@ mapeo, de los pines de LiteX y del flujo libre a la vez.
     Sin pines no hay colocación ni bitstream, y lo dice.
 \end{itemize}
 
+\subsection{«Adaptar» (17 de noviembre, tarde)}
+\label{sec:adaptar}
+
+Pedido por el usuario: un botón «Adaptar» junto a «Recordar esta tarjeta» para que, una vez
+reconocida la FPGA, el código se modifique y se pueda ejecutar en ella. Se le preguntó el
+alcance y eligió \textbf{conexiones y lógica} (no solo anotaciones) con \textbf{vista previa
+antes de aplicar}.
+
+\begin{itemize}
+  \item \textbf{Paquete \archivo{ufbr.adapt}} (sin GUI): \clase{Adapter} (conexiones por el
+    nombre y la dirección, reparto por los LED RGB, puerto \texttt{\_placa} para recortar o
+    invertir, constantes de frecuencia y números de ciclos), \clase{Adaptation} (analiza,
+    adapta y comprueba con GHDL y el mapeo) y \clase{LineDiff}.
+  \item \textbf{CLI}: \texttt{ufbr adapt <top.vhd> --board <id> [--write | -o <salida>]}.
+  \item \textbf{GUI}: botón «Adaptar» y \clase{AdaptDialog} con el estado, los cambios
+    explicados y las líneas antes y después; «Aplicar al editor» es una sola edición que se
+    deshace con Ctrl+Z.
+  \item \textbf{Corrección tras la prueba del usuario}: la primera versión, con el ejemplo de
+    7 segmentos (\texttt{led(9 downto 0)}) en la Arty Z7-20, recortaba \texttt{led} a los 4
+    LED y \emph{tiraba} los bits 4--9, que eran los segmentos e, f, g y el indicador de
+    dígito: «No funciona el adaptar para el 7 segmentos». En la PYNQ-Z1, LiteX mete los dos
+    LED RGB dentro de \texttt{user\_led}; en la Arty Z7-20 los declara aparte
+    (\texttt{rgb\_led0}, \texttt{rgb\_led1}). Ahora una salida que no cabe en los LED sigue por
+    los LED RGB libres, con una anotación por bit y sin renombrar el puerto.
+\end{itemize}
+
+La tarjeta conectada ese día era una \textbf{Digilent Arty Z7-20} (serie
+\texttt{003017A700C3}), no la PYNQ-Z1: la reconoció y la recordó el usuario. Su part en LiteX
+no está verificado, así que \texttt{build} necesita \texttt{--allow-unverified}; la cadena
+JTAG da el mismo chip (IDCODE \texttt{0x03727093}, xc7z020).
+
 \subsection{Historial de commits}
 
 \begin{center}
@@ -687,13 +730,17 @@ mapeo, de los pines de LiteX y del flujo libre a la vez.
 \commit{275858f} & Documentación del botón «Cargar» de la GUI \\
 \commit{3a52e11} & UFBR hito~R: reconocimiento en dos pasos (chip por JTAG, tarjeta por USB) \\
 \commit{3667c00} & UFBR hito~R: sin buscar en el catálogo no se afirma «es esta tarjeta» \\
+\commit{5c5182d} & Guía e informe de UFBR: hito~R (reconocimiento en dos pasos) \\
+\commit{117ddd6} & Ejemplo: display de 7 segmentos para la PYNQ-Z1 \\
+\commit{f1a26f7} & UFBR: «Adaptar» reescribe el VHDL para la tarjeta reconocida \\
 \bottomrule
 \end{tabularx}
 \end{center}
 
 Todos están en la rama \texttt{ufbr-v0.1}, creada desde \texttt{main} (\commit{30ae3a5}), y
-publicados en GitHub (\texttt{origin/ufbr-v0.1}) hasta \commit{275858f}. Los dos commits del
-hito~R y esta actualización de la documentación están solo en local.
+publicados en GitHub (\texttt{origin/ufbr-v0.1}), igual que esta actualización de la
+documentación. Entre ellos hay commits de la GUI de VHDLLearn que no se listan aquí (están
+en su propio informe).
 
 %======================================================================
 \section{Fuentes de datos y hallazgos}
@@ -960,7 +1007,7 @@ paso no hay contradicción.
 
 \subsection{Pruebas automáticas}
 
-\texttt{mvn package} ejecuta 216 pruebas, todas sin Vivado, sin internet, sin el flujo libre
+\texttt{mvn package} ejecuta 233 pruebas, todas sin Vivado, sin internet, sin el flujo libre
 y sin tarjeta (las que usan GHDL se omiten si no está instalado; aquí se ejecutaron todas):
 
 \begin{center}
@@ -970,6 +1017,7 @@ Clase & Pruebas & Tiempo (s) \\
 \midrule
 \clase{UfbrCliTest} & 27 & 0,43 \\
 \clase{MapperTest} & 20 & 0,42 \\
+\clase{AdapterTest} & 13 & 0,15 \\
 \clase{BackendTest} & 18 & 0,09 \\
 \clase{BoardLoaderTest} & 15 & 0,08 \\
 \clase{HwTest} & 13 & 0,12 \\
@@ -1127,6 +1175,22 @@ de 1~s. Las pruebas más importantes para la seguridad son:
         \texttt{xc7z020}, 1~BUFG, 6~CARRY4, 24~FDRE, 1~IBUF, 1~INV y 4~OBUF (37 celdas, 2,2~s),
         y para \texttt{ice40up5k}, 22~SB\_CARRY, 24~SB\_DFF y 24~SB\_LUT4 (70 celdas, 0,5~s).
     \end{itemize}
+  \item \textbf{«Adaptar» en la Arty Z7-20} (17 de noviembre, tarde; tarjeta conectada):
+    \begin{itemize}
+      \item GUI en un X virtual: con un contador escrito para 100~MHz y 8 LED en el editor,
+        «Adaptar» muestra la vista previa («listo para compilar y cargar»), «Aplicar al editor»
+        cambia el texto (36 \flecha{} 41 líneas) y el dibujo del circuito, un Ctrl+Z vuelve a
+        36 líneas y Ctrl+Y a 41.
+      \item Ese contador, adaptado (\texttt{99\_999\_999} \flecha{} \texttt{124\_999\_999}),
+        compilado con openXC7 (\texttt{--allow-unverified}; \texttt{clk125} llega a 171,5~MHz,
+        93~LUT) y cargado con \texttt{ufbr program}: \textbf{el usuario confirmó} que LD0
+        cambia cada segundo, SW0 pausa y BTN0 reinicia. Así se supo además que, en esta
+        tarjeta, \texttt{user\_led[0]} es LD0 y que LED, interruptor y botón son activos a
+        nivel alto (LiteX no lo dice).
+      \item El ejemplo de 7 segmentos, adaptado con la corrección (10 bits: 4 LED y 6 canales
+        RGB), compilado (17 pines; 182,3~MHz) y cargado: \textbf{el usuario confirmó} que
+        funciona.
+    \end{itemize}
 \end{itemize}
 
 %======================================================================
@@ -1280,7 +1344,8 @@ de la tabla de apio (36~KB), y solo si apio no está instalado.
 \label{sec:limites}
 
 \begin{itemize}
-  \item \texttt{ufbr program} solo se ha probado con la PYNQ-Z1, y solo carga la SRAM.
+  \item \texttt{ufbr program} solo se ha probado con la PYNQ-Z1 y la Arty Z7-20 (el mismo
+    chip), y solo carga la SRAM.
   \item El backend libre solo existe para la serie~7 de Xilinx. iCE40, ECP5 y Gowin tienen
     las herramientas instaladas pero no backend (falta una tarjeta para probarlos). El de
     Vivado no se ha ejecutado nunca y no lee sus informes.
@@ -1320,6 +1385,10 @@ de la tabla de apio (36~KB), y solo si apio no está instalado.
   \item El fixture del curso es sintético.
   \item La Basys~3 ya no necesita un YAML propio: está en el catálogo
     (\texttt{digilent-basys3}).
+  \item «Adaptar» usa los canales RGB en el orden de la tarjeta (los colores pueden no ser
+    los del diseño original), deduce la frecuencia original solo de una constante o de un
+    comentario «N MHz», y no usa los conectores (Pmod, Arduino). Un puerto \texttt{\_placa}
+    cambia la interfaz que ve un banco de pruebas.
 \end{itemize}
 
 %======================================================================
@@ -1329,7 +1398,8 @@ de la tabla de apio (36~KB), y solo si apio no está instalado.
   \item \textbf{Decidir si los pines de LiteX-boards son \texttt{documented}} (hoy sí) y la
     confianza de la dirección deducida del encabezado. (La tarjeta recordada ya se decidió: se
     conserva.)
-  \item \textbf{Probar en otra tarjeta}, idealmente de otra familia, para validar el
+  \item \textbf{Probar en una tarjeta de otra familia} (la Arty Z7-20 ya funcionó, pero
+    tiene el mismo chip que la PYNQ-Z1), para validar el
     reconocimiento y la carga fuera de la PYNQ-Z1.
   \item \textbf{Avisar a openXC7 del fallo de \texttt{fasm2frames}}, con el diseño que lo
     reproduce (está en \archivo{docs/PENDIENTE.md}), si el usuario lo aprueba.
@@ -1346,6 +1416,10 @@ de la tabla de apio (36~KB), y solo si apio no está instalado.
   \item \textbf{Descargar la chipdb bajo demanda}, como las tarjetas: el índice del paquete ya
     da el archivo y su SHA-256.
   \item \textbf{Separar los LED RGB} que LiteX mete en \texttt{user\_led}.
+  \item \textbf{«Adaptar» con conectores}: cuando estén los Pmod como recursos, ofrecerlos
+    para los puertos que no caben (con el estándar de E/S del XDC oficial).
+  \item \textbf{Verificar el part de la Arty Z7-20} contra un documento de Digilent, para que
+    \texttt{build} no necesite \texttt{--allow-unverified}.
   \item \textbf{Resolver HDMI Tx} con el esquemático de la PYNQ-Z2 o midiendo en la
     tarjeta, y \textbf{obtener \texttt{pynq\_c.xdc}} como fixture real.
   \item \textbf{Importador de board files de Vivado}: los \archivo{board.xml} y

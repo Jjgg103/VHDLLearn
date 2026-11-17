@@ -30,6 +30,8 @@ public class BoardServiceTest {
 
     static final String COMMIT = "38a18d082fddd6df3af18ce9584179635d611a41";
     static final Path FIX = Path.of("src/test/resources/ufbr/litex");
+    /** {@code boards.jsonc} de apio-definitions en el commit comprobado. */
+    public static final Path APIO = Path.of("src/test/resources/ufbr/apio/boards-2fd2c66.jsonc");
 
     /** Zip como el de GitHub: carpeta raíz con el commit y el commit en el comentario. */
     static byte[] repoZip() throws IOException {
@@ -66,6 +68,9 @@ public class BoardServiceTest {
                     b[b.length - 2] ^= 1;
                 }
                 return b;
+            }
+            if (u.equals(com.vhdllearn.ufbr.hw.ApioBoards.url().toString())) {
+                return Files.readAllBytes(APIO);
             }
             throw new IOException("URL inesperada en la prueba: " + u);
         }

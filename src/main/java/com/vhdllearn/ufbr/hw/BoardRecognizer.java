@@ -88,13 +88,13 @@ public final class BoardRecognizer {
                 }
             }
             if (!any) {
-                notes.add("La FPGA " + d.model() + " no corresponde a ninguna tarjeta de la base. "
-                        + "Se puede añadir con 'ufbr import'.");
+                notes.add("Ninguna tarjeta instalada lleva la FPGA " + d.model() + " (se busca en el catálogo;"
+                        + " una tarjeta propia se puede añadir con 'ufbr import').");
             }
         }
         if (out.size() > 1) {
-            notes.add("Hay " + out.size() + " tarjetas con ese chip: JTAG identifica el chip, no la tarjeta, "
-                    + "así que tienes que elegir cuál es.");
+            notes.add("Hay " + out.size() + " tarjetas instaladas con ese chip: JTAG identifica el chip, no la"
+                    + " tarjeta; el USB puede desempatar.");
         }
         return new Recognition(chain, out, notes);
     }

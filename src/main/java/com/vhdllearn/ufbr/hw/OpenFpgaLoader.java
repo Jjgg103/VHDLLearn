@@ -33,6 +33,16 @@ public final class OpenFpgaLoader {
     }
 
     /** Entrada de {@code --list-fpga}. */
+    /**
+     * Una tarjeta de {@code --list-boards}.
+     *
+     * @param name  nombre en openFPGALoader ({@code pynq_z1})
+     * @param cable cable por defecto, o {@code null} si es {@code Undefined}
+     * @param part  part de la FPGA ({@code xc7z020clg400}), o {@code null} si es {@code Undefined}
+     */
+    public record Board(String name, String cable, String part) {
+    }
+
     public record FpgaModel(long idcode, String manufacturer, String family, String model) {
     }
 
@@ -123,6 +133,11 @@ public final class OpenFpgaLoader {
         return parseCables(run("--list-cables"));
     }
 
+    /** {@code --list-boards}: tarjetas que openFPGALoader conoce, con su cable y su part. */
+    public List<Board> listBoards() {
+        return parseBoards(run("--list-boards"));
+    }
+
     public Map<Long, FpgaModel> listFpgas() {
         return parseFpgas(run("--list-fpga"));
     }
@@ -188,6 +203,22 @@ public final class OpenFpgaLoader {
     private static final Pattern CABLE = Pattern.compile("^(\\S+)\\s+0x([0-9a-fA-F]{4}):([0-9a-fA-F]{4})\\s*$");
 
     /** {@code nombre   0x0403:6010} por línea; ignora la cabecera y lo que no tenga esa forma. */
+    static List<Board> parseBoards(String text) {
+        List<Board> out = new ArrayList<>();
+        for (String line : text.split("\\R")) {
+            String[] f = line.strip().split("\\s+");
+            if (f.length != 3 || (f[0].equals("board") && f[1].equals("name"))) {
+                continue;
+            }
+            out.add(new Board(f[0], undefined(f[1]), undefined(f[2])));
+        }
+        return out;
+    }
+
+    private static String undefined(String s) {
+        return s.equalsIgnoreCase("Undefined") ? null : s;
+    }
+
     static List<Cable> parseCables(String text) {
         List<Cable> out = new ArrayList<>();
         for (String line : text.split("\\R")) {

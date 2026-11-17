@@ -1,6 +1,11 @@
 package com.vhdllearn.ufbr.store;
 
 import com.vhdllearn.ufbr.board.BoardRepository;
+import com.vhdllearn.ufbr.hw.ApioBoards;
+import com.vhdllearn.ufbr.hw.BoardRecognizer;
+import com.vhdllearn.ufbr.hw.UsbEvidence;
+import com.vhdllearn.ufbr.hw.Verdict;
+import com.vhdllearn.ufbr.model.Board;
 import com.vhdllearn.ufbr.hw.KnownProbes;
 import com.vhdllearn.ufbr.hw.OpenFpgaLoader.ChainDevice;
 import java.io.IOException;
@@ -33,29 +38,44 @@ public final class BoardService {
     /** Tarjetas recordadas para un adaptador ({@link KnownProbes}): la limpieza no las borra. */
     private final Supplier<Set<String>> remembered;
     private LitexCatalog catalog;
+    /** {@code boards.jsonc} de una instalación de apio, o {@code null}. */
+    private final Path apioLocal;
+    private final Path apioCache;
+    private ApioBoards apio;
 
-    private BoardService(Path dataDir, Fetcher net, Supplier<Set<String>> remembered) {
+    private BoardService(Path dataDir, Fetcher net, Supplier<Set<String>> remembered, Path apioLocal) {
         this.store = BoardStore.at(dataDir);
         this.catalogFile = dataDir.resolve("catalog").resolve("litex-boards.json");
+        this.apioCache = dataDir.resolve("catalog").resolve("apio-boards.jsonc");
         this.net = net;
         this.remembered = remembered;
+        this.apioLocal = apioLocal;
     }
 
-    /** Sin tarjetas recordadas (pruebas). */
+    /** Sin tarjetas recordadas ni apio instalado (pruebas). */
     public static BoardService at(Path dataDir, Fetcher net) {
         return at(dataDir, net, Set::of);
     }
 
     public static BoardService at(Path dataDir, Fetcher net, Supplier<Set<String>> remembered) {
-        return new BoardService(dataDir, net, remembered);
+        return new BoardService(dataDir, net, remembered, null);
     }
 
     public static BoardService standard() {
-        return at(dataDir(), Fetcher.http(), () -> KnownProbes.standard().boards());
+        return new BoardService(dataDir(), Fetcher.http(), () -> KnownProbes.standard().boards(), apioInstalled());
     }
 
     public static BoardService standardOffline() {
-        return at(dataDir(), Fetcher.offline(), () -> KnownProbes.standard().boards());
+        return new BoardService(dataDir(), Fetcher.offline(), () -> KnownProbes.standard().boards(), apioInstalled());
+    }
+
+    /**
+     * {@code boards.jsonc} del paquete «definitions» de apio, si apio está instalado:
+     * {@code $APIO_HOME/packages/definitions} o {@code ~/.apio/packages/definitions}.
+     */
+    static Path apioInstalled() {
+        return com.vhdllearn.ufbr.tools.ToolLocator.apioHome().resolve("packages").resolve("definitions")
+                .resolve("boards.jsonc");
     }
 
     public static Path dataDir() {
@@ -128,6 +148,112 @@ public final class BoardService {
             c.matching(m).forEach(e -> out.putIfAbsent(e.id(), e));
         }
         return new ArrayList<>(out.values());
+    }
+
+    // ------------------------------------------------------------------ tabla USB
+
+    /**
+     * La tabla USB → tarjeta de apio, para el segundo paso del reconocimiento. Por
+     * orden: la del apio instalado (es la que usa apio, aunque sea de otra versión),
+     * la guardada en {@code catalog/apio-boards.jsonc}, o la descarga del commit
+     * comprobado ({@value ApioBoards#COMMIT}), que solo se acepta si su SHA-256 es
+     * el esperado. Es un archivo de ≈40 KB.
+     *
+     * @return vacío si no hay ninguna y no se puede descargar
+     */
+    public synchronized Optional<ApioBoards> usbTable() {
+        if (apio != null) {
+            return Optional.of(apio);
+        }
+        for (Path p : new Path[]{apioLocal, apioCache}) {
+            if (p != null && java.nio.file.Files.isRegularFile(p)) {
+                try {
+                    apio = ApioBoards.parse(java.nio.file.Files.readAllBytes(p), p.toString());
+                    return Optional.of(apio);
+                } catch (IOException ex) {
+                    // dañado: se prueba con el siguiente
+                }
+            }
+        }
+        try {
+            byte[] data = net.get(ApioBoards.url(), null);
+            ApioBoards t = ApioBoards.parse(data, ApioBoards.url().toString());
+            if (!t.verified()) {
+                return Optional.empty();           // no es el archivo comprobado: no se usa
+            }
+            java.nio.file.Files.createDirectories(apioCache.getParent());
+            Path tmp = apioCache.resolveSibling(apioCache.getFileName() + ".tmp");
+            java.nio.file.Files.write(tmp, data);
+            java.nio.file.Files.move(tmp, apioCache, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            apio = t;
+            return Optional.of(t);
+        } catch (IOException ex) {
+            return Optional.empty();
+        }
+    }
+
+    // ------------------------------------------------------------------ reconocimiento en dos pasos
+
+    /**
+     * Segundo paso: junta las candidatas por chip (instaladas y del catálogo), pesa
+     * lo que dice el USB de cada una y gradúa la respuesta.
+     *
+     * @param usb lo que se sabe del adaptador, o {@code null} si no hay datos USB
+     */
+    public static Verdict verdict(BoardRecognizer.Recognition rec, List<LitexCatalog.Entry> remote, UsbEvidence usb) {
+        Map<String, Verdict.Option> opts = new LinkedHashMap<>();
+        for (BoardRecognizer.Candidate c : rec.candidates()) {
+            String part = c.board().fpga().part().value();
+            opts.putIfAbsent(c.board().id(), new Verdict.Option(c.board().id(), c.name(), part, true,
+                    evidence(usb, c.board().id(), part)));
+        }
+        for (LitexCatalog.Entry e : remote) {
+            opts.putIfAbsent(e.id(), new Verdict.Option(e.id(), e.name(), e.part(), false, evidence(usb, e.id(), e.part())));
+        }
+        List<String> chips = rec.chain().stream().filter(ChainDevice::isFpga).map(ChainDevice::model).toList();
+        return Verdict.grade(chips, new ArrayList<>(opts.values()), false);
+    }
+
+    /**
+     * Reconocimiento solo por USB, para cuando JTAG no da chip (las iCE40 se
+     * programan por SPI y no tienen IDCODE): tarjetas de la tabla de apio cuyo
+     * VID:PID y cadena de producto coinciden, buscadas en la base y en el catálogo.
+     * El catálogo se descarga si hace falta y hay red.
+     */
+    public Verdict usbOnly(UsbEvidence usb) {
+        List<ApioBoards.Entry> hits = usb == null || usb.apio() == null ? List.of()
+                : usb.apio().byProduct(usb.device());
+        Map<String, Verdict.Option> opts = new LinkedHashMap<>();
+        if (!hits.isEmpty()) {
+            for (BoardRepository.Entry re : repository().all()) {
+                Optional<Board> b = re.result().ok() ? re.result().board() : Optional.empty();
+                if (b.isEmpty()) {
+                    continue;
+                }
+                String part = b.get().fpga().part().value();
+                if (hits.stream().anyMatch(h -> UsbEvidence.linked(b.get().id(), part, h.id(), h.fpgaId()))) {
+                    String name = b.get().board().name().value();
+                    opts.putIfAbsent(b.get().id(), new Verdict.Option(b.get().id(), name == null ? b.get().id() : name,
+                            part, true, usb.about(b.get().id(), part)));
+                }
+            }
+            try {
+                for (LitexCatalog.Entry e : catalogOrDownload().boards()) {
+                    if (e.installable() && hits.stream().anyMatch(h -> UsbEvidence.linked(e.id(), e.part(), h.id(),
+                            h.fpgaId()))) {
+                        opts.putIfAbsent(e.id(), new Verdict.Option(e.id(), e.name(), e.part(), false,
+                                usb.about(e.id(), e.part())));
+                    }
+                }
+            } catch (IOException ex) {
+                // sin catálogo: solo las instaladas
+            }
+        }
+        return Verdict.grade(List.of(), new ArrayList<>(opts.values()), true);
+    }
+
+    private static UsbEvidence.Evidence evidence(UsbEvidence usb, String id, String part) {
+        return usb == null ? UsbEvidence.Evidence.NONE : usb.about(id, part);
     }
 
     // ------------------------------------------------------------------ instalación

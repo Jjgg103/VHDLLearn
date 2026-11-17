@@ -113,6 +113,7 @@ public final class UfbrCli {
             case "map" -> usage(() -> new MapCommand(out, err, boards, analyzers, services).run(rest));
             case "build" -> usage(() -> new BuildCommand(out, err, boards, analyzers, services, backends, hardware)
                     .run(rest));
+            case "synth" -> usage(() -> new SynthCommand(out, err, analyzers, backends.tools()).run(rest));
             case "program" -> usage(() -> new ProgramCommand(out, err, boards, analyzers, services, hardware)
                     .run(rest));
             case "detect" -> usage(() -> new DetectCommand(out, err, boards, hardware.usb(), hardware.tool(),
@@ -175,6 +176,10 @@ public final class UfbrCli {
                                          cumple tiempos, salvo con --allow-timing-fail. --dry-run solo
                                          muestra qué haría. Backends: openxc7 (libre, serie 7 de
                                          Xilinx) y vivado. --program carga el resultado en la tarjeta
+                  synth <top.vhd> --part <chip> [-o <dir>] [--dry-run]
+                                         Sintetiza para un chip sin tarjeta (cuando detect solo sabe el
+                                         chip): comprueba el VHDL y muestra la ocupación; sin pines no
+                                         hay bitstream
                   program <bitstream> --board <id> [--busdev <bus:dev>] [--cable <cable>] [--dry-run]
                                          Carga el bitstream en la SRAM de la FPGA (volátil) con
                                          openFPGALoader, tras comprobar que el bitstream y el chip de la
@@ -182,9 +187,11 @@ public final class UfbrCli {
                                          para ella (detect / «Conexiones FPGA») o el único conectado
                   detect [--all] [--busdev <bus:dev> --cable <cable> [--remember <id>]] [--offline]
                                          Lista los USB y marca los adaptadores JTAG; con --busdev lee la
-                                         cadena JTAG (openFPGALoader) y propone la tarjeta, buscándola
-                                         en internet si no está instalada. --remember <id> recuerda que
-                                         ese adaptador es esa tarjeta (solo si lleva un chip de la cadena)
+                                         cadena JTAG (chip) y desempata por el USB (tabla de apio y
+                                         openFPGALoader): «es esta tarjeta», «es una de estas» o «solo sé
+                                         el chip». Sin chip (iCE40) reconoce solo por USB. Busca en internet
+                                         la tarjeta si no está instalada. --remember <id> recuerda que ese
+                                         adaptador es esa tarjeta (solo si es una de las candidatas)
                   detect --busdev <bus:dev> --forget
                                          Olvida el adaptador
                   doctor                 Muestra qué herramientas (libres y de fabricante) hay instaladas

@@ -27,6 +27,11 @@ public final class Backends {
         return new Backends(List.of(new OpenXc7Backend(tools), new VivadoBackend(tools)), tools);
     }
 
+    /** El localizador de herramientas. */
+    public Function<String, Optional<Path>> tools() {
+        return tools;
+    }
+
     public List<Backend> all() {
         return all;
     }

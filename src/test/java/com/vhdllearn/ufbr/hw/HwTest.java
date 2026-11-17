@@ -158,7 +158,7 @@ class HwTest {
         BoardRecognizer.Recognition r = BoardRecognizer.recognize(chain,
                 List.of(fakeBoard("a", "xc7z020"), fakeBoard("b", "xc7z020"), fakeBoard("c", "xc7a35t")));
         assertEquals(2, r.candidates().size());
-        assertTrue(r.notes().stream().anyMatch(n -> n.contains("tienes que elegir")), r.notes().toString());
+        assertTrue(r.notes().stream().anyMatch(n -> n.contains("el USB puede desempatar")), r.notes().toString());
     }
 
     @Test
@@ -170,7 +170,7 @@ class HwTest {
 
         BoardRecognizer.Recognition none = BoardRecognizer.recognize(artix, List.of(fakeBoard("z", "xc7z020")));
         assertTrue(none.candidates().isEmpty());
-        assertTrue(none.notes().stream().anyMatch(n -> n.contains("ninguna tarjeta")), none.notes().toString());
+        assertTrue(none.notes().stream().anyMatch(n -> n.contains("Ninguna tarjeta instalada")), none.notes().toString());
 
         BoardRecognizer.Recognition empty = BoardRecognizer.recognize(List.of(), List.of(fakeBoard("z", "xc7z020")));
         assertTrue(empty.notes().getFirst().contains("No se leyó"));

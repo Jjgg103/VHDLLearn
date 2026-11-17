@@ -296,7 +296,7 @@ class AdapterTest {
     @Test
     void elEjemploDeLaPynqZ1EnUnaPynqZ2() throws Exception {
         // escrito para los 10 LED de la PYNQ-Z1 (4 + 2 RGB); la Z2 tiene 4 en 'led'
-        String src = java.nio.file.Files.readString(Path.of("ejemplos/siete_segmentos/siete_seg.vhd"));
+        String src = java.nio.file.Files.readString(Path.of("src/test/resources/ufbr/adapt/siete_seg.vhd"));
         Adaptation a = adapt(src);
         assertTrue(a.ready(), report(a));
         // los 6 bits que no caben en 'led' siguen por los LED RGB, sin renombrar el puerto
@@ -307,6 +307,98 @@ class AdapterTest {
         assertEquals(10, p.size() - 7, p.toString());
         assertEquals("led[0]", p.get("led[0]"));
         assertTrue(p.get("led[4]").startsWith("led4.") && p.get("led[9]").startsWith("led5."), p.toString());
+    }
+
+    // ------------------------------------------------------- cambiar de tarjeta
+
+    private static Board arty() {
+        BoardRepository.Entry e = BoardRepository.fromDirectory(Path.of("boards")).find("digilent-arty-z7-20")
+                .orElseThrow();
+        return e.result().board().orElseThrow();
+    }
+
+    private static final String DOCE_LEDS = """
+            library ieee;
+            use ieee.std_logic_1164.all;
+
+            entity contador is
+              generic (CLK_HZ : natural := 100_000_000);
+              port (
+                reloj : in  std_logic;   -- 100 MHz
+                leds  : out std_logic_vector(11 downto 0);
+                a, b  : in  std_logic
+              );
+            end entity;
+
+            architecture rtl of contador is
+              signal cuenta : natural range 0 to 49_999_999 := 0;
+            begin
+              leds <= (others => a and b);
+            end architecture;
+            """;
+
+    /** Adaptar a X y después a Y da lo mismo que adaptar el original a Y. */
+    @Test
+    void adaptarAOtraTarjetaPartesDelOriginal() throws Exception {
+        Board z2 = pynq;
+        Board z7 = arty();
+        String siete = java.nio.file.Files.readString(Path.of("src/test/resources/ufbr/adapt/siete_seg.vhd"));
+        for (String vhdl : new String[]{NOMBRES_PROPIOS, DOCE_LEDS, siete}) {
+            for (Board[] xy : new Board[][]{{z2, z7}, {z7, z2}}) {
+                Adaptation first = Adaptation.run(vhdl, xy[0], "top.vhd", NO_GHDL);
+                Adaptation again = Adaptation.run(first.result().adapted(), xy[1], "top.vhd", NO_GHDL);
+                Adaptation direct = Adaptation.run(vhdl, xy[1], "top.vhd", NO_GHDL);
+                assertTrue(again.ready(), xy[0].id() + " → " + xy[1].id() + "\n" + report(again));
+                assertEquals(direct.result().adapted(), again.result().adapted(),
+                        xy[0].id() + " → " + xy[1].id());
+            }
+        }
+    }
+
+    @Test
+    void seDeshaceElPuertoPlacaAnterior() {
+        // 12 bits en la PYNQ-Z2 (4 LED + 2 RGB = 10): puerto leds_placa(9 downto 0)
+        Adaptation z2 = adapt(DOCE_LEDS);
+        assertTrue(z2.result().adapted().contains("leds_placa"), z2.result().adapted());
+        // de vuelta a la misma tarjeta: no cambia nada
+        Adaptation same = adapt(z2.result().adapted());
+        assertFalse(same.result().changed(), same.result().adapted());
+        // a la Arty: se deshace y se rehace, con una línea que lo explica
+        Adaptation z7 = Adaptation.run(z2.result().adapted(), arty(), "top.vhd", NO_GHDL);
+        assertTrue(z7.result().changes().stream().anyMatch(c -> c.text().contains("se deshace el puerto 'leds_placa'")),
+                z7.result().changes().toString());
+        assertFalse(z7.result().adapted().contains("pynq-z2"), z7.result().adapted());
+        assertEquals(1, z7.result().adapted().split("signal leds ", -1).length - 1, z7.result().adapted());
+    }
+
+    @Test
+    void anotacionesDeOtraTarjetaSeQuitan() throws Exception {
+        // anotado para la PYNQ-Z1 de LiteX, que llama 'user_led' a sus 10 luces
+        String siete = java.nio.file.Files.readString(Path.of("src/test/resources/ufbr/adapt/siete_seg.vhd"))
+                .replace("led : out std_logic_vector(9 downto 0)",
+                        "led : out std_logic_vector(9 downto 0)  -- ufbr: resource=user_led");
+        Adaptation z2 = adapt(siete);
+        assertTrue(z2.ready(), report(z2));
+        assertTrue(z2.result().changes().stream().anyMatch(c -> c.text().contains("se quita su anotación")
+                && c.text().contains("user_led no existe en pynq-z2")), z2.result().changes().toString());
+        assertFalse(z2.result().adapted().contains("user_led"), z2.result().adapted());
+        // y queda igual que adaptar el original sin anotar
+        assertEquals(adapt(java.nio.file.Files.readString(Path.of("src/test/resources/ufbr/adapt/siete_seg.vhd")))
+                .result().adapted(), z2.result().adapted());
+    }
+
+    @Test
+    void unaAnotacionPropiaQueValeSeRespeta() {
+        String vhdl = """
+                library ieee; use ieee.std_logic_1164.all;
+                entity top is
+                  port (x : out std_logic);  -- ufbr: resource=led[2]
+                end;
+                architecture r of top is begin x <= '1'; end;
+                """;
+        Adaptation a = adapt(vhdl);
+        assertFalse(a.result().changed(), a.result().adapted());
+        assertEquals("led[2]", pins(a.mapping()).get("x"));
     }
 
     @Test

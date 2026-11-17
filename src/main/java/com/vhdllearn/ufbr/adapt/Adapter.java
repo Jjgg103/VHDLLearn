@@ -177,19 +177,39 @@ public final class Adapter {
     private void run() {
         // Lo que ya se conecta no se toca. Con allowUnverified los datos dudosos de la
         // tarjeta no cuentan como «sin conectar»: eso no se arregla adaptando.
-        Mapping before = Mapper.map(top, board, annotations, location, new Mapper.Options(true));
-        Set<String> annotated = annotatedPorts();
+        List<Annotation> active = new ArrayList<>(annotations);
+        Mapping before = Mapper.map(top, board, active, location, new Mapper.Options(true));
+        // Las anotaciones que no valen en esta tarjeta (las de una adaptación a otra) se
+        // quitan, y el puerto se vuelve a conectar desde cero.
+        boolean stripped = false;
+        for (TopLevel.Port p : top.ports()) {
+            List<Annotation> mine = annotationsOf(p, active);
+            if (mine.isEmpty() || connected(p, before)) {
+                continue;
+            }
+            mine.forEach(this::removeAnnotation);
+            active.removeAll(mine);
+            stripped = true;
+            List<String> missing = mine.stream().map(a -> a.resource().split("[\\[.]")[0]).distinct()
+                    .filter(id -> board.resource(id).isEmpty() && board.clock(id).isEmpty()).toList();
+            changes.add(new Change(Kind.CONNECTION, p.line(), "'" + p.name() + "': se quita"
+                    + (mine.size() == 1 ? " su anotación" : "n sus " + mine.size() + " anotaciones") + ", que "
+                    + (missing.isEmpty() ? "no encaja" + (mine.size() == 1 ? "" : "n") + " en " + board.id()
+                            : "nombra" + (mine.size() == 1 ? "" : "n") + " recursos de otra tarjeta ("
+                                    + String.join(", ", missing) + " no existe" + (missing.size() == 1 ? "" : "n")
+                                    + " en " + board.id() + ")")));
+        }
+        if (stripped) {
+            before = Mapper.map(top, board, active, location, new Mapper.Options(true));
+        }
+        Set<String> annotated = annotatedPorts(active);
         Map<String, Integer> assignedBits = new HashMap<>();
         for (Mapping.Assignment a : before.assignments()) {
             assignedBits.merge(key(a.port().name()), 1, Integer::sum);
         }
         List<TopLevel.Port> pending = new ArrayList<>();
         for (TopLevel.Port p : top.ports()) {
-            boolean lineError = before.problems().stream().anyMatch(x -> x.isError()
-                    && x.location().equals(at(p.line()))
-                    && (portsDeclaredOn(p.line()) == 1 || x.message().contains("'" + p.name() + "'")));
-            boolean ok = assignedBits.getOrDefault(key(p.name()), 0) == p.width() && !lineError;
-            if (ok) {
+            if (connected(p, before)) {
                 before.assignments().stream().filter(a -> a.port().name().equalsIgnoreCase(p.name()))
                         .forEach(a -> {
                             usedPins.add(a.pin().pin().toUpperCase(Locale.ROOT));
@@ -199,7 +219,8 @@ public final class Adapter {
                             }
                         });
             } else if (annotated.contains(key(p.name()))) {
-                String why = before.problems().stream().filter(Problem::isError)
+                Mapping m = before;
+                String why = m.problems().stream().filter(Problem::isError)
                         .filter(x -> x.location().equals(at(p.line())) || annotationLines(p).contains(x.location()))
                         .map(Problem::message).findFirst().orElse("no se conecta");
                 problems.add(Problem.warning(at(p.line()), "'" + p.name() + "' tiene una anotación ufbr que no "
@@ -223,10 +244,43 @@ public final class Adapter {
         adaptClock();
     }
 
+    /** Todos los bits del puerto tienen pin y no hay errores en su línea. */
+    private boolean connected(TopLevel.Port p, Mapping m) {
+        long bits = m.assignments().stream().filter(a -> a.port().name().equalsIgnoreCase(p.name())).count();
+        String own = at(p.line());
+        boolean lineError = m.problems().stream().filter(Problem::isError).anyMatch(x -> x.location().equals(own)
+                ? portsDeclaredOn(p.line()) == 1 || x.message().contains("'" + p.name() + "'")
+                : annotationLines(p).contains(x.location()));
+        return bits == p.width() && !lineError;
+    }
+
+    /** Anotaciones de un puerto: las que lo nombran y la de su línea sin {@code port=}. */
+    private static List<Annotation> annotationsOf(TopLevel.Port p, List<Annotation> from) {
+        return from.stream().filter(a -> a.port() != null ? a.port().equalsIgnoreCase(p.name())
+                : a.line() == p.line()).toList();
+    }
+
+    private static final Pattern UFBR_COMMENT = Pattern.compile("(?i)--\\s*ufbr\\s*:");
+
+    /** Quita la anotación: la línea entera si solo es eso, o el comentario si hay código antes. */
+    private void removeAnnotation(Annotation a) {
+        String text = lines.get(a.line());
+        Matcher m = UFBR_COMMENT.matcher(text);
+        if (!m.find()) {
+            return;
+        }
+        String head = text.substring(0, m.start());
+        if (head.isBlank()) {
+            lines.remove(a.line());
+        } else {
+            lines.set(a.line(), stripEnd(head));
+        }
+    }
+
     /** Puertos que alguna anotación nombra. */
-    private Set<String> annotatedPorts() {
+    private Set<String> annotatedPorts(List<Annotation> from) {
         Set<String> out = new HashSet<>();
-        for (Annotation a : annotations) {
+        for (Annotation a : from) {
             if (a.port() != null) {
                 out.add(key(a.port()));
             } else {
@@ -1099,6 +1153,7 @@ public final class Adapter {
         private final Map<Integer, String> set = new HashMap<>();
         private final Map<Integer, List<String>> before = new HashMap<>();
         private final Map<Integer, List<String>> after = new HashMap<>();
+        private final Set<Integer> removed = new HashSet<>();
 
         Lines(String text) {
             orig = text.split("\n", -1);
@@ -1120,6 +1175,11 @@ public final class Adapter {
             set.put(line, text);
         }
 
+        /** Quita la línea (lo insertado antes o después de ella se conserva). */
+        void remove(int line) {
+            removed.add(line);
+        }
+
         void before(int line, List<String> add) {
             before.computeIfAbsent(line, k -> new ArrayList<>()).addAll(add);
         }
@@ -1132,7 +1192,9 @@ public final class Adapter {
             List<String> out = new ArrayList<>();
             for (int i = 1; i <= orig.length; i++) {
                 out.addAll(before.getOrDefault(i, List.of()));
-                out.add(get(i));
+                if (!removed.contains(i)) {
+                    out.add(get(i));
+                }
                 out.addAll(after.getOrDefault(i, List.of()));
             }
             return String.join("\n", out);

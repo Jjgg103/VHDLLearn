@@ -35,14 +35,32 @@ public record Adaptation(Adapter.Result result, List<Problem> notDone, List<Prob
     }
 
     public static Adaptation run(String source, Board board, String location, HdlAnalyzer analyzer) {
-        HdlAnalyzer.Analysis a = analyzer.analyze(source, location);
-        Annotation.Parsed ann = Annotation.parse(source, location);
+        // Primero se deshacen los puertos _placa de una adaptación anterior (a otra tarjeta):
+        // se adapta el diseño original, no uno recortado para otra tarjeta.
+        boolean crlf = source.contains("\r\n");
+        Reverter.Reverted rv = Reverter.revert(crlf ? source.replace("\r\n", "\n") : source);
+        String base = rv.text();
+        HdlAnalyzer.Analysis a = analyzer.analyze(base, location);
+        Annotation.Parsed ann = Annotation.parse(base, location);
         if (a.top().isEmpty()) {
             List<Problem> ps = new ArrayList<>(a.problems());
             ps.add(Problem.error(location, "no se encontró la entidad superior: no hay nada que adaptar"));
             return new Adaptation(new Adapter.Result(source, source, List.of(), List.of()), List.of(), ps, null);
         }
-        Adapter.Result r = Adapter.adapt(source, a.top().get(), board, ann.annotations(), location);
+        Adapter.Result inner = Adapter.adapt(base, a.top().get(), board, ann.annotations(), location);
+        List<Adapter.Change> changes = new ArrayList<>();
+        for (String name : rv.undone()) {
+            TopLevel.Port p = a.top().get().port(name);
+            changes.add(new Adapter.Change(Adapter.Kind.CONNECTION, p == null ? 0 : rv.origLine()[p.line()],
+                    "'" + name + "': se deshace el puerto '" + name + Adapter.BOARD_SUFFIX + "' de una adaptación"
+                            + " anterior, para partir del puerto original"));
+        }
+        for (Adapter.Change c : inner.changes()) {
+            changes.add(new Adapter.Change(c.kind(), origLine(rv, c.line()), c.text()));
+        }
+        String adapted = crlf ? inner.adapted().replace("\n", "\r\n") : inner.adapted();
+        List<Problem> notDone = inner.problems().stream().map(p -> remap(p, rv, location)).toList();
+        Adapter.Result r = new Adapter.Result(source, adapted, List.copyOf(changes), notDone);
 
         List<Problem> ps = new ArrayList<>();
         String text = r.adapted();
@@ -65,5 +83,23 @@ public record Adaptation(Adapter.Result result, List<Problem> notDone, List<Prob
             }
         }
         return new Adaptation(r, r.problems(), List.copyOf(ps), m);
+    }
+
+    private static int origLine(Reverter.Reverted rv, int line) {
+        return line > 0 && line < rv.origLine().length ? rv.origLine()[line] : line;
+    }
+
+    /** Un problema con la línea del texto sin {@code _placa} pasado a la del original. */
+    private static Problem remap(Problem p, Reverter.Reverted rv, String location) {
+        String prefix = location + ":";
+        if (!rv.changed() || !p.location().startsWith(prefix)) {
+            return p;
+        }
+        try {
+            int line = Integer.parseInt(p.location().substring(prefix.length()));
+            return new Problem(p.severity(), prefix + origLine(rv, line), p.message());
+        } catch (NumberFormatException ex) {
+            return p;
+        }
     }
 }

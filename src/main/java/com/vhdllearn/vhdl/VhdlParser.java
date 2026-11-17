@@ -689,13 +689,19 @@ public final class VhdlParser {
         Token t = peek();
         int line = t.line();
         if (t.is("process")) {
+            int start = pos;
             skipBlock("process");
+            noteSkippedTargets(start, pos);
             design.warning(line, "Los bloques 'process' aún no se dibujan (se omiten).");
         } else if (t.is("block")) {
+            int start = pos;
             skipBlock("block");
+            noteSkippedTargets(start, pos);
             design.warning(line, "Los bloques 'block' aún no se dibujan (se omiten).");
         } else if (t.is("for") || t.is("if") || t.is("case")) {
+            int start = pos;
             skipBlock("generate");
+            noteSkippedTargets(start, pos);
             design.warning(line, "Las sentencias 'generate' aún no se dibujan (se omiten).");
         } else if (t.is("entity") || t.is("component") || t.is("configuration")
                 || (labeled && t.isName() && (peek(1).is("port") || peek(1).is("generic")))) {
@@ -709,6 +715,47 @@ public final class VhdlParser {
             parseConditionalAssignment();
         } else {
             throw new ParseError(line, "sentencia no reconocida: '" + t.text() + "'");
+        }
+    }
+
+    /** Tokens tras los que empieza una sentencia: el {@code <=} que sigue a un nombre ahí es una asignación. */
+    private static final Set<String> STATEMENT_START = Set.of(";", "begin", "then", "else", "loop", "=>", ":",
+            "generate");
+
+    /**
+     * Anota en {@link Design#assignedInSkipped} las señales que se asignan entre los
+     * tokens {@code from} y {@code to} (un bloque que no se dibuja). Una asignación es
+     * {@code nombre [(...)] [.campo] <=} al principio de una sentencia; así no se
+     * confunde con la comparación {@code a <= b} de un {@code if}.
+     */
+    private void noteSkippedTargets(int from, int to) {
+        for (int i = from + 1; i < to && i < tokens.size(); i++) {
+            if (!tokens.get(i).is("<=")) {
+                continue;
+            }
+            int j = i - 1;
+            while (j > from && (tokens.get(j).is(")") || tokens.get(j - 1).is("."))) {
+                if (tokens.get(j).is(")")) {                // nombre(…): saltar el paréntesis
+                    int depth = 0;
+                    for (; j > from; j--) {
+                        if (tokens.get(j).is(")")) {
+                            depth++;
+                        } else if (tokens.get(j).is("(") && --depth == 0) {
+                            break;
+                        }
+                    }
+                    j--;
+                } else {
+                    j -= 2;                                 // registro.campo
+                }
+            }
+            if (j <= from || !tokens.get(j).isName() || !STATEMENT_START.contains(tokens.get(j - 1).lower())) {
+                continue;
+            }
+            String key = tokens.get(j).lower();
+            if (known.contains(key)) {
+                design.assignedInSkipped.putIfAbsent(key, tokens.get(j).line());
+            }
         }
     }
 

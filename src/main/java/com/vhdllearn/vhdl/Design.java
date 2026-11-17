@@ -106,6 +106,12 @@ public final class Design {
     public final List<Assignment> assignments = new ArrayList<>();
     public final List<Message> messages = new ArrayList<>();
     /**
+     * Señales y puertos que reciben un valor dentro de un {@code process},
+     * {@code block} o {@code generate}, que el dibujo todavía omite: clave → línea
+     * de la primera asignación. Sirve para no decir «nunca se le asigna un valor».
+     */
+    public final Map<String, Integer> assignedInSkipped = new LinkedHashMap<>();
+    /**
      * Observaciones del análisis de la entidad (genéricos y rangos) que no se
      * muestran en la GUI; las usa UFBR.
      */

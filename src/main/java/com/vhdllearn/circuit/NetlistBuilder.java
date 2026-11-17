@@ -130,7 +130,11 @@ public final class NetlistBuilder {
             out.pins.add(new Pin(null, null, net(p.key(), p.name())));
             netlist.nodes.add(out);
             if (!assigned.contains(p.key())) {
-                warn(p.line(), "La salida '" + p.name() + "' no tiene ninguna asignación.");
+                Integer at = design.assignedInSkipped.get(p.key());
+                warn(at != null ? at : p.line(), at != null
+                        ? "La salida '" + p.name() + "' se asigna dentro de un bloque que aún no se dibuja (línea "
+                        + at + "); aparece sin conexión."
+                        : "La salida '" + p.name() + "' no tiene ninguna asignación.");
             }
         }
 
@@ -353,7 +357,11 @@ public final class NetlistBuilder {
             in.implicit = true;
             Decl d = decls.get(r.key);
             in.bus = d != null && d.bus();
-            if (d != null) {
+            Integer at = design.assignedInSkipped.get(r.key);
+            if (at != null) {
+                warn(at, "La señal '" + r.name + "' se asigna dentro de un bloque que aún no se dibuja (línea "
+                        + at + "); aparece como una entrada.");
+            } else if (d != null) {
                 warn(d.line(), "La señal '" + r.name + "' se usa pero nunca se le asigna un valor.");
             }
             netlist.nodes.add(in);

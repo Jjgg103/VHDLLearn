@@ -103,6 +103,9 @@ class DetectCommandTest {
             assertTrue(out().contains("1: xc7z020 (xilinx zynq, 0x03727093)"), out());
             assertTrue(out().contains("procesador ARM"), out());
             assertTrue(out().contains("pynq-z2  PYNQ-Z2  (xc7z020clg400-1)"), out());
+            // sin catálogo (aquí no hay BoardService) no se afirma que sea la PYNQ-Z2
+            assertTrue(out().contains("Es una de estas tarjetas — es la única instalada con xc7z020 (no se buscó en"
+                    + " el catálogo de internet"), out());
         } finally {
             if (old == null) {
                 System.clearProperty("ufbr.usb.devroot");

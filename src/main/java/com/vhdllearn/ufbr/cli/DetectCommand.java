@@ -132,17 +132,19 @@ final class DetectCommand {
         BoardRecognizer.Recognition rec = BoardRecognizer.recognize(det.chain(), repo);
         rec.notes().forEach(n -> out.println("• " + n));
         List<LitexCatalog.Entry> remote = List.of();
+        boolean searched = false;
         if (online) {
             try {
                 if (svc.catalog().isEmpty()) {
                     out.println("Descargando el catálogo de " + LitexCatalog.REPOSITORY + " (≈1,3 MB, una sola vez)...");
                 }
                 remote = svc.remoteCandidates(det.chain());
+                searched = true;
             } catch (IOException ex) {
                 out.println("• No se pudo consultar el catálogo de internet: " + ex.getMessage());
             }
         }
-        Verdict v = BoardService.verdict(rec, remote, usb);
+        Verdict v = BoardService.verdict(rec, remote, usb, searched);
         Optional<Verdict.Option> toInstall = v.answer().filter(o -> !o.installed());
         if (toInstall.isPresent() && svc != null && a.option("remember").isEmpty()) {
             // el reconocimiento da una sola tarjeta y está en internet: se descarga y se usa
@@ -157,7 +159,7 @@ final class DetectCommand {
                 rec = BoardRecognizer.recognize(det.chain(), repo);
                 Set<String> have = Set.copyOf(repo.ids());
                 remote = remote.stream().filter(e -> !have.contains(e.id())).toList();
-                v = BoardService.verdict(rec, remote, usb);
+                v = BoardService.verdict(rec, remote, usb, true);
             } catch (IOException ex) {
                 err.println("ufbr: no se pudo instalar " + id + ": " + ex.getMessage());
             }
@@ -234,7 +236,7 @@ final class DetectCommand {
             return;
         }
         out.println(v.level() == Verdict.Level.BOARD && v.options().size() > 1 ? "Tarjeta (y otras posibles):"
-                : v.level() == Verdict.Level.SHORTLIST && v.options().getFirst().usb().support()
+                : v.level() == Verdict.Level.SHORTLIST && v.options().size() > 1 && v.options().getFirst().usb().support()
                         .compareTo(v.options().get(1).usb().support()) < 0
                         ? "Tarjetas candidatas (la primera es la más probable):" : "Tarjetas candidatas:");
         v.options().forEach(o -> printOption(o, rec));

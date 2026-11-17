@@ -201,6 +201,12 @@ public final class BoardService {
      * @param usb lo que se sabe del adaptador, o {@code null} si no hay datos USB
      */
     public static Verdict verdict(BoardRecognizer.Recognition rec, List<LitexCatalog.Entry> remote, UsbEvidence usb) {
+        return verdict(rec, remote, usb, true);
+    }
+
+    /** @param complete si {@code remote} sale de buscar en el catálogo (si no, solo se miró en las instaladas) */
+    public static Verdict verdict(BoardRecognizer.Recognition rec, List<LitexCatalog.Entry> remote, UsbEvidence usb,
+                                  boolean complete) {
         Map<String, Verdict.Option> opts = new LinkedHashMap<>();
         for (BoardRecognizer.Candidate c : rec.candidates()) {
             String part = c.board().fpga().part().value();
@@ -211,7 +217,7 @@ public final class BoardService {
             opts.putIfAbsent(e.id(), new Verdict.Option(e.id(), e.name(), e.part(), false, evidence(usb, e.id(), e.part())));
         }
         List<String> chips = rec.chain().stream().filter(ChainDevice::isFpga).map(ChainDevice::model).toList();
-        return Verdict.grade(chips, new ArrayList<>(opts.values()), false);
+        return Verdict.grade(chips, new ArrayList<>(opts.values()), false, complete);
     }
 
     /**
@@ -224,6 +230,7 @@ public final class BoardService {
         List<ApioBoards.Entry> hits = usb == null || usb.apio() == null ? List.of()
                 : usb.apio().byProduct(usb.device());
         Map<String, Verdict.Option> opts = new LinkedHashMap<>();
+        boolean complete = true;
         if (!hits.isEmpty()) {
             for (BoardRepository.Entry re : repository().all()) {
                 Optional<Board> b = re.result().ok() ? re.result().board() : Optional.empty();
@@ -246,10 +253,10 @@ public final class BoardService {
                     }
                 }
             } catch (IOException ex) {
-                // sin catálogo: solo las instaladas
+                complete = false;                       // sin catálogo: solo las instaladas
             }
         }
-        return Verdict.grade(List.of(), new ArrayList<>(opts.values()), true);
+        return Verdict.grade(List.of(), new ArrayList<>(opts.values()), true, complete);
     }
 
     private static UsbEvidence.Evidence evidence(UsbEvidence usb, String id, String part) {

@@ -156,6 +156,15 @@ class UsbRecognitionTest {
         assertEquals(Verdict.Level.SHORTLIST, all.level(), "no se descartan todas");
         assertTrue(all.discarded().isEmpty());
 
+        // sin buscar en el catálogo, «la única» es solo la única instalada: no se afirma
+        Verdict local = Verdict.grade(List.of("xc7z020"), List.of(opt("pynq-z2", Support.VIDPID)), false, false);
+        assertEquals(Verdict.Level.SHORTLIST, local.level());
+        assertTrue(local.basis().contains("no se buscó en el catálogo"), local.basis());
+        Verdict localChip = Verdict.grade(List.of("xc7k70t"), List.of(), false, false);
+        assertTrue(localChip.basis().contains("ninguna tarjeta instalada"), localChip.basis());
+        assertEquals("a", Verdict.grade(List.of("x"), List.of(opt("a", Support.REMEMBERED)), false, false)
+                .answer().orElseThrow().id(), "lo recordado vale aunque no se busque");
+
         Verdict rem = Verdict.grade(List.of("x"), List.of(opt("a", Support.VIDPID), opt("b", Support.REMEMBERED)), false);
         assertEquals("b", rem.answer().orElseThrow().id());
     }

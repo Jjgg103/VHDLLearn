@@ -658,8 +658,10 @@ public final class FpgaConnectionsDialog extends JDialog {
                     return;                  // ya se reconoció otra cosa
                 }
                 List<LitexCatalog.Entry> remote = List.of();
+                boolean searched = false;
                 try {
                     remote = get();
+                    searched = true;
                 } catch (ExecutionException ex) {
                     result.append("No se pudo consultar internet: " + ex.getCause().getMessage() + "\n");
                 } catch (InterruptedException ex) {
@@ -675,7 +677,7 @@ public final class FpgaConnectionsDialog extends JDialog {
                     result.append("En internet no hay otras tarjetas con ese chip.\n");
                 }
                 // segundo paso: el USB pesa cada candidata; el orden de la lista es el del veredicto
-                Verdict v = BoardService.verdict(expected, remote, lastUsb);
+                Verdict v = BoardService.verdict(expected, remote, lastUsb, searched);
                 result.append(describe(v));
                 Map<String, Object> byId = new java.util.HashMap<>();
                 expected.candidates().forEach(c -> byId.putIfAbsent(c.board().id(), c));

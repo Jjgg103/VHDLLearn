@@ -69,13 +69,23 @@ public record Verdict(Level level, List<Option> options, List<Option> discarded,
      * @param byUsbOnly  si las candidatas salen del USB y no del chip
      */
     public static Verdict grade(List<String> chips, List<Option> candidates, boolean byUsbOnly) {
+        return grade(chips, candidates, byUsbOnly, true);
+    }
+
+    /**
+     * @param complete si se buscó también en el catálogo de internet. Si no (sin red,
+     *                 {@code --offline}, {@code --boards-dir}), «es la única» solo vale para
+     *                 las instaladas y no se afirma «es esta tarjeta» por eso.
+     */
+    public static Verdict grade(List<String> chips, List<Option> candidates, boolean byUsbOnly, boolean complete) {
+        String notSearched = complete ? "" : " (no se buscó en el catálogo de internet: puede haber otras)";
         if (candidates.isEmpty()) {
             return chips.isEmpty()
                     ? new Verdict(Level.UNKNOWN, List.of(), List.of(), chips, "no se leyó ningún chip y el USB no"
-                    + " identifica la tarjeta", byUsbOnly)
-                    : new Verdict(Level.CHIP_ONLY, List.of(), List.of(), chips, "ninguna tarjeta conocida lleva "
-                    + String.join(", ", chips) + ": se puede sintetizar para el chip (ufbr synth), pero sin pines"
-                    + " no hay bitstream", byUsbOnly);
+                    + " identifica la tarjeta" + notSearched, byUsbOnly)
+                    : new Verdict(Level.CHIP_ONLY, List.of(), List.of(), chips, "ninguna tarjeta "
+                    + (complete ? "conocida" : "instalada") + " lleva " + String.join(", ", chips) + notSearched
+                    + ": se puede sintetizar para el chip (ufbr synth), pero sin pines no hay bitstream", byUsbOnly);
         }
         List<Option> sorted = new ArrayList<>(candidates);
         sorted.sort(Comparator.comparingInt(o -> o.usb().support().ordinal()));     // estable
@@ -95,6 +105,10 @@ public record Verdict(Level level, List<Option> options, List<Option> discarded,
             return new Verdict(Level.BOARD, kept, discarded, chips, "recordaste que este adaptador es " + first.id(),
                     byUsbOnly);
         }
+        if (kept.size() == 1 && !complete && discarded.isEmpty() && best != Support.PRODUCT) {
+            return new Verdict(Level.SHORTLIST, kept, discarded, chips, "es la única instalada con "
+                    + (byUsbOnly ? "ese USB" : String.join(", ", chips)) + notSearched, byUsbOnly);
+        }
         if (kept.size() == 1) {
             String why = discarded.isEmpty()
                     ? (byUsbOnly ? "el USB solo encaja con " + first.id()
@@ -112,7 +126,7 @@ public record Verdict(Level level, List<Option> options, List<Option> discarded,
                 : best == Support.PRODUCT ? " y la cadena de producto del USB no desempata"
                 : best == Support.VIDPID ? "; su USB (" + "VID:PID compartido) no desempata"
                 : "; el USB no dice nada que las distinga")
-                + (discarded.isEmpty() ? "" : " (" + discarded.size() + " descartada(s) por el USB)");
+                + (discarded.isEmpty() ? "" : " (" + discarded.size() + " descartada(s) por el USB)") + notSearched;
         return new Verdict(Level.SHORTLIST, kept, discarded, chips, why + allContradict, byUsbOnly);
     }
 }

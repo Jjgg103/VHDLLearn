@@ -734,6 +734,28 @@ fuentes oficiales de Digilent y, a elección suya, se hizo una \textbf{tarjeta o
     \texttt{--allow-unverified} (\texttt{clk} llega a 259,8~MHz).
 \end{itemize}
 
+\subsection{Cambiar de tarjeta con «Adaptar» (17 de noviembre, tarde)}
+
+El usuario adaptó el ejemplo de 7 segmentos a la Arty Z7-20 y, al volver a la PYNQ-Z1,
+«Adaptar» daba error: el código tenía diez anotaciones para la Arty (\texttt{led[0]},
+\texttt{led4.b}\ldots), que no existen en la PYNQ-Z1 de LiteX (\texttt{user\_led}), y
+«Adaptar» dejaba intactas las anotaciones que no valían, para no pisar las escritas a mano.
+Había además un segundo caso, no visto aún en la placa: un puerto \texttt{\_placa} recortado
+para una tarjeta seguiría recortado en otra con más luces.
+
+\begin{itemize}
+  \item Las anotaciones que no valen en la tarjeta actual se quitan y el puerto se vuelve a
+    conectar desde cero; el cambio dice qué recursos no existen.
+  \item \clase{Reverter} deshace antes los puertos \texttt{\_placa} de una adaptación
+    anterior, reconociéndolos por los comentarios que escribe «Adaptar».
+  \item Propiedad comprobada en las pruebas, en los dos sentidos entre la PYNQ-Z2 y la Arty
+    Z7-20 y con tres diseños: adaptar a X y luego a Y da \emph{el mismo texto} que adaptar el
+    original a Y. Con el archivo del usuario (adaptado a la Arty), adaptar a la PYNQ-Z1 da
+    exactamente el ejemplo original.
+  \item Las pruebas leían el ejemplo de \archivo{ejemplos/}, que el usuario edita desde la GUI;
+    ahora usan una copia fija en los recursos de prueba.
+\end{itemize}
+
 \subsection{Historial de commits}
 
 \begin{center}
@@ -769,6 +791,9 @@ fuentes oficiales de Digilent y, a elección suya, se hizo una \textbf{tarjeta o
 \commit{117ddd6} & Ejemplo: display de 7 segmentos para la PYNQ-Z1 \\
 \commit{f1a26f7} & UFBR: «Adaptar» reescribe el VHDL para la tarjeta reconocida \\
 \commit{5f3a9be} & Documentación de «Adaptar»: guía, informe, PENDIENTE y README \\
+\commit{9755dd5} & Arty Z7-20 oficial de Digilent: part xc7z020clg400-1 documentado \\
+\commit{2f93c57} & Documentación: Arty Z7-20 oficial con el part verificado \\
+\commit{50b0c6e} & \texttt{ufbr boards remove}: no prometer una descarga si hay una tarjeta incluida \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -1043,7 +1068,7 @@ paso no hay contradicción.
 
 \subsection{Pruebas automáticas}
 
-\texttt{mvn package} ejecuta 241 pruebas, todas sin Vivado, sin internet, sin el flujo libre
+\texttt{mvn package} ejecuta 245 pruebas, todas sin Vivado, sin internet, sin el flujo libre
 y sin tarjeta (las que usan GHDL se omiten si no está instalado; aquí se ejecutaron todas):
 
 \begin{center}
@@ -1053,7 +1078,7 @@ Clase & Pruebas & Tiempo (s) \\
 \midrule
 \clase{UfbrCliTest} & 27 & 0,43 \\
 \clase{MapperTest} & 20 & 0,42 \\
-\clase{AdapterTest} & 13 & 0,15 \\
+\clase{AdapterTest} & 17 & 0,27 \\
 \clase{BackendTest} & 18 & 0,09 \\
 \clase{BoardLoaderTest} & 15 & 0,08 \\
 \clase{HwTest} & 13 & 0,12 \\

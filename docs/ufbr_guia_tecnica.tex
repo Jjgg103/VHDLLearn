@@ -718,8 +718,13 @@ asignación concurrente al final de la arquitectura.
 
 \subsection{El proceso}
 
-\metodo{Adaptation.run} (\lin{Adaptation.java}{37}) analiza el código con
-\clase{HdlAnalyzer}, llama a \metodo{Adapter.adapt} y vuelve a analizar y a mapear el texto
+\metodo{Adaptation.run} (\lin{Adaptation.java}{37}) primero deshace, con \clase{Reverter},
+los puertos \texttt{\_placa} de una adaptación anterior: el puerto vuelve a su nombre y su tipo
+(los da el comentario de la señal, «antes era el puerto; ahora va a la tarjeta por \ldots») y
+se quitan la señal, las asignaciones y las anotaciones que escribió «Adaptar», que reconoce por
+sus comentarios marcados. Así, adaptar a otra tarjeta parte del diseño original, no de uno
+recortado para la anterior. Después analiza el código con \clase{HdlAnalyzer}, llama a
+\metodo{Adapter.adapt} y vuelve a analizar y a mapear el texto
 adaptado (con GHDL si está y sin \texttt{--allow-unverified}). Separa lo que no se pudo
 adaptar (\texttt{notDone}, con las líneas del original) de lo que queda mal en el texto
 adaptado (\texttt{remaining}, con las líneas nuevas); \metodo{ready} es verdadero si el
@@ -731,9 +736,11 @@ resultado se puede compilar y cargar tal cual.
   \item \textbf{Qué ya se conecta.} Ejecuta el \clase{Mapper} con las anotaciones que haya,
     con \texttt{allowUnverified = true}: un dato dudoso de la tarjeta no se arregla
     adaptando. Un puerto con todos sus bits asignados y sin errores en su línea no se toca, y
-    sus pines se apuntan como ocupados. Un puerto con una anotación que no vale tampoco se
-    toca: se avisa para que la corrija el usuario. Por eso adaptar dos veces no cambia nada
-    la segunda.
+    sus pines se apuntan como ocupados. Un puerto con anotaciones que \emph{no valen} en esta
+    tarjeta (normalmente, las de una adaptación a otra: \texttt{user\_led} no existe en la
+    Arty) pierde esas anotaciones y se vuelve a conectar desde cero; el cambio dice qué
+    recursos no existen. Por eso adaptar dos veces a la misma tarjeta no cambia nada la
+    segunda, y adaptar a X y después a Y da lo mismo que adaptar el original a Y.
   \item \textbf{Cada puerto pendiente} (\metodo{adaptPort}, \lin{Adapter.java}{246}). El
     \emph{papel} sale del nombre (\metodo{role}, \lin{Adapter.java}{1012}; las palabras están
     en \texttt{HINTS}, \lin{Adapter.java}{99}) y debe cuadrar con la dirección:
@@ -1817,7 +1824,7 @@ Entrada & El código y el nombre del archivo para los mensajes. GHDL llega como 
 \clase{Mapping} & Resultado inmutable: \metodo{assignments}, \metodo{problems}, \metodo{unverified}, \metodo{ok}, \metodo{clocks}. Es la entrada de los backends (\clase{XdcWriter}) y de \clase{NextpnrReport}, que necesita saber qué relojes restringió UFBR. \\
 \end{ficha}
 
-\subsection{\clase{Adapter}, \clase{Adaptation}, \clase{LineDiff} y \clase{AdaptCommand}}
+\subsection{\clase{Adapter}, \clase{Adaptation}, \clase{Reverter}, \clase{LineDiff} y \clase{AdaptCommand}}
 \begin{ficha}
 Rol & «Adaptar» (sección~\ref{sec:adaptar}). \clase{Adapter} es un objeto por llamada a
   \metodo{adapt}: guarda las líneas, los pines ocupados, las declaraciones y asignaciones
@@ -1825,6 +1832,7 @@ Rol & «Adaptar» (sección~\ref{sec:adaptar}). \clase{Adapter} es un objeto por
 Resultado & \clase{Adapter.Result}: original, adaptado, \clase{Change} (tipo, línea del
   original, texto) y problemas. Tipos: \texttt{CONNECTION}, \texttt{WIDTH}, \texttt{LEVEL},
   \texttt{CLOCK}, \texttt{CYCLES}. \\
+\clase{Reverter} & Deshace los puertos \texttt{\_placa} de una adaptación anterior. Devuelve el texto y, para cada línea, la del original, con la que \clase{Adaptation} traduce las líneas de los cambios y de los avisos. Lo que no reconoce como suyo (un \texttt{\_placa} sin su señal marcada, o tocado a mano) lo deja. \\
 \clase{LineDiff} & Subsecuencia común más larga por líneas (\lin{LineDiff.java}{21}); primero
   lo que se quita y luego lo que lo sustituye. \metodo{unified} (\lin{LineDiff.java}{56}) es
   el formato del CLI. \\
@@ -2084,7 +2092,7 @@ YAML de \archivo{boards/}.
 \section{Pruebas}
 \label{sec:pruebas}
 
-\texttt{mvn package} ejecuta 241 pruebas en unos 8~s. Ninguna necesita Vivado, internet,
+\texttt{mvn package} ejecuta 245 pruebas en unos 8~s. Ninguna necesita Vivado, internet,
 el flujo libre ni una tarjeta conectada. \clase{GhdlRunnerTest} y tres de \clase{HdlAnalyzerTest} se omiten
 si no hay GHDL.
 
@@ -2109,7 +2117,7 @@ Clase & N.º & Qué comprueba \\
 \clase{ArtyZ7BoardTest} & 7 & Arty Z7-20 de Digilent: sin avisos, part \texttt{documented} con su cita a \texttt{board.xml:32}, pines de LED, SW, BTN y RGB, Pmod numerados desde~1, solo los 4 pines sin estándar no confiables, polaridad no inventada, los 69 pines de \texttt{part0\_pins.xml} con el mismo estándar, golden contra el importador, copia del jar \\
 \clase{UfbrCliTest} & 27 & Ayuda, versión, códigos de salida, \texttt{doctor} con un localizador falso, \texttt{boards}, \texttt{check} de un YAML manipulado, \texttt{import}, \texttt{ports}, \texttt{map} (tabla, error sin tabla parcial, \texttt{--allow-unverified}, errores de uso) y \texttt{build} (\texttt{--dry-run} sin escribir nada, ejecución, errores del log o su final, tiempos que no se cumplen con y sin \texttt{--allow-timing-fail}, mapeo con errores, errores de uso) \\
 \clase{MapperTest} & 20 & Convenciones y alias sobre la PYNQ-Z2, vectores ascendentes y parciales, anotaciones enteras y por bits, errores de anotación, salida sobre un botón, índices y anchos que no encajan, Pmod~A contra Raspberry Pi, HDMI Tx con y sin \texttt{--allow-unverified}, ambigüedades y dirección \texttt{inferred} con tarjetas sintéticas \\
-\clase{AdapterTest} & 13 & Nombres en español sobre la PYNQ-Z2 (reloj, pulsador, selector, luces); adaptar dos veces; lo que ya se conecta; 12 bits sobre 4 LED y 2 RGB (puerto \texttt{\_placa}, bits altos que no se ven); entrada más ancha que los interruptores (ceros); \texttt{a, b : in}; índices que no empiezan en~0; \texttt{CLK\_HZ} y ciclos de 100 a 125~MHz; frecuencia solo en un comentario; sin frecuencia (solo aviso); el ejemplo de la PYNQ-Z1 (los RGB, sin renombrar); \metodo{scale}; con GHDL, que el resultado sea VHDL válido \\
+\clase{AdapterTest} & 17 & Cambiar de tarjeta (PYNQ-Z2 \flecha{} Arty Z7-20 y al revés, con tres diseños: adaptar a X y luego a Y da lo mismo que adaptar a Y), deshacer un \texttt{\_placa}, quitar anotaciones de otra tarjeta, respetar una anotación propia que vale; nombres en español sobre la PYNQ-Z2 (reloj, pulsador, selector, luces); adaptar dos veces; lo que ya se conecta; 12 bits sobre 4 LED y 2 RGB (puerto \texttt{\_placa}, bits altos que no se ven); entrada más ancha que los interruptores (ceros); \texttt{a, b : in}; índices que no empiezan en~0; \texttt{CLK\_HZ} y ciclos de 100 a 125~MHz; frecuencia solo en un comentario; sin frecuencia (solo aviso); el ejemplo de la PYNQ-Z1 (los RGB, sin renombrar); \metodo{scale}; con GHDL, que el resultado sea VHDL válido \\
 \clase{HdlAnalyzerTest} & 11 & Puertos y bits de un blinky, \texttt{buffer}, tipos que no van a pines, genérico sin valor, errores dentro y fuera de la entidad, varias entidades; con GHDL: código correcto, error con su línea y columna, puerto con el rango de otro \\
 \clase{VhdlParserRangeTest} & 10 & Rangos con genéricos, constantes y atributos, \texttt{to}/\texttt{downto}, tipos con prefijo, genérico sin valor, constante de paquete, rango nulo, que \texttt{bus} y \texttt{messages} no cambien para la GUI, genéricos de VHDL-2008 \\
 \clase{ConstEvalTest} & 4 & Precedencia (incluido \texttt{-7 mod 3}), literales con base, \texttt{mod}/\texttt{rem} con signo comprobados con GHDL, rechazos \\
@@ -2194,6 +2202,9 @@ hay que añadirlo como segundo fixture.
     vista previa).
   \item \textbf{«Adaptar» y los bancos de pruebas}: un puerto \texttt{\_placa} cambia la
     interfaz de la entidad.
+  \item \textbf{«Adaptar» y las anotaciones a mano}: una anotación escrita por el usuario que
+    no vale en la tarjeta se quita como si fuera de otra adaptación (la vista previa lo
+    enseña). Una que vale se respeta.
   \item \textbf{«Adaptar» no usa los conectores}: \texttt{inout} y los puertos que no caben en
     LED, interruptores y botones se quedan con un aviso.
 \end{itemize}

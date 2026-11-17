@@ -18,7 +18,7 @@ grande que se llena sola», y para las que no estén, al menos reconocer el chip
 
 ## Estado al 2026-11-17
 
-Rama `ufbr-v0.1`, 241 tests en verde.
+Rama `ufbr-v0.1`, 245 tests en verde.
 
 ### Para empezar la próxima sesión
 
@@ -57,6 +57,10 @@ Rama `ufbr-v0.1`, 241 tests en verde.
   recursos se llaman ahora `clk`, `led`, `sw`, `btn`, `led4`, `led5`, `ja_p`... `build` ya no
   pide `--allow-unverified`. El validador acepta índices consecutivos que no empiecen en 0
   (Pmod JA1..JA4). En `~/.local/share/ufbr/boards/` queda la copia de LiteX, tapada.
+- **Cambiar de tarjeta con «Adaptar»**: al volver de la Arty a la PYNQ-Z1 daba error (las
+  anotaciones de la Arty no valen en la Z1). Ahora las anotaciones que no valen se quitan y el
+  puerto se reconecta, y `Reverter` deshace antes los `_placa` de una adaptación anterior.
+  Adaptar a X y luego a Y = adaptar el original a Y (probado en los dos sentidos).
 - Pendiente de «Adaptar»: los colores de los RGB salen en el orden de la tarjeta (r/g/b en
   la Arty, b/g/r en la PYNQ-Z2), no los del diseño original; sin frecuencia en una constante
   o en un comentario «N MHz», los ciclos no se escalan.

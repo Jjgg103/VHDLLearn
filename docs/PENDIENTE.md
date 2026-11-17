@@ -269,6 +269,14 @@ qué había cargado antes y qué LED exactamente.
       hace una vez y en segundo plano, pero podría validarse solo al instalar.
 - [x] Documentación: guía e informe técnico de UFBR (LaTeX) actualizados con los hitos
       4 a 6 el 2026-11-12 (código del commit `a4501f5`).
+- [ ] **GUI de VHDLLearn, «Circuito lógico»: aviso falso con `process`** (visto el
+      2026-11-17 con `siete_seg_gui.vhd`, que GHDL da por correcto). `VhdlParser`
+      omite los `process` (`VhdlParser.java:693`, «aún no se dibujan»), así que
+      `NetlistBuilder` (`NetlistBuilder.java:357`) no ve las asignaciones hechas dentro
+      y avisa «La señal 'alto' se usa pero nunca se le asigna un valor». Mínimo: contar
+      como asignadas las señales que aparecen a la izquierda de `<=` dentro de un
+      `process` omitido, para que no salga el aviso. Mejor: dibujar el `process` como
+      una caja (registro si tiene `rising_edge`) con sus entradas y salidas.
 
 ## Cómo retomar
 

@@ -23,15 +23,15 @@ puede instalar en la máquina de desarrollo); el objetivo es un flujo libre
 | 2 | Entidad superior: rangos y genéricos, validación con GHDL (`ufbr ports`) | ✔ |
 | 3 | Mapeo de puertos a pines: convenciones, anotaciones, confianza (`ufbr map`) | ✔ |
 | C | Catálogo de internet: importador de LiteX-boards, descarga y limpieza de tarjetas | iniciado |
-| R | Reconocimiento en dos pasos: chip por JTAG + tarjeta por USB (apio, openFPGALoader); respuesta graduada; iCE40 por USB; `ufbr synth` | ✔ (2026-11-17, sin placa) |
+| R | Reconocimiento en dos pasos: chip por JTAG + tarjeta por USB (apio, openFPGALoader); respuesta graduada; iCE40 por USB; `ufbr synth` | ✔ (2026-11-17, probado con la PYNQ-Z1) |
 | 4 | Backends: restricciones, scripts y compilación (`ufbr build [--dry-run]`): openxc7 (libre) y vivado (sin probar) | ✔ |
 | 5 | Informes: tiempos de cada reloj, ocupación, errores de GHDL con la línea del VHDL original | ✔ |
 | 6 | `detect` (CLI y ventana «Conexiones FPGA»), `program` y `build --program` | ✔ |
 | 7 | Validación con placas reales | PYNQ-Z1 ✔ (2026-11-12) |
 
-216 tests en verde. Probado con una PYNQ-Z1 real: `detect` la reconoce (2026-11-11) y
+220 tests en verde. Probado con una PYNQ-Z1 real: `detect` la reconoce (2026-11-11) y
 `ufbr build ... --program` compila y carga diseños que funcionan en ella (2026-11-12).
-El hito R se probó con USB y openFPGALoader simulados: falta repetirlo con la placa.
+El hito R se probó también con la PYNQ-Z1 real (2026-11-17).
 
 ## Compilar y ejecutar
 
@@ -172,7 +172,7 @@ Lista completa: **`docs/PENDIENTE.md`**. Contexto: `docs/ufbr_guia_tecnica.pdf` 
 ```sh
 cd ~/VHDL_learn/VHDLLearn
 git switch ufbr-v0.1 && git pull
-mvn package                         # 216 tests
+mvn package                         # 220 tests
 source ~/opt/fpga-libre.sh && ./ufbr doctor
 ```
 

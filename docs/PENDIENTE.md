@@ -18,12 +18,34 @@ grande que se llena sola», y para las que no estén, al menos reconocer el chip
 
 ## Estado al 2026-11-17
 
-Rama `ufbr-v0.1`, 216 tests en verde.
+Rama `ufbr-v0.1`, 220 tests en verde, todo subido a GitHub.
 
-- **Hito R cerrado (2026-11-17, sin placa)**: reconocimiento en dos pasos. Commits
-  `3a52e11` y `3667c00` y su documentación, **locales, sin push**. Probado con un sysfs y
-  un openFPGALoader falsos, el catálogo real y la tabla real de apio (CLI y GUI en
-  Xvfb); **falta probarlo con la PYNQ-Z1 conectada** (ver hito R).
+### Para empezar la próxima sesión
+
+1. **Decidir** (ver «Lo que tienes que hacer tú» y el hito R): ¿cadenas de producto USB
+   observadas como fuente? ¿pines de LiteX como `documented`? ¿hay placa iCE40/ECP5?
+2. **Siguiente trabajo propuesto**, a elegir:
+   - conectores Pmod/Arduino como recursos (con el XDC oficial para el estándar de E/S):
+     hace falta para un display de 7 segmentos real u otros módulos;
+   - dibujar los `process` en el panel «Circuito lógico» (hoy se omiten; ver
+     «Mejoras menores»);
+   - backend iCE40 (si hay placa).
+3. El ejemplo `ejemplos/siete_segmentos/` sirve como prueba rápida de punta a punta:
+   `./ufbr build ejemplos/siete_segmentos/siete_seg.vhd -b digilent-pynq-z1 --program`.
+
+### Lo hecho el 2026-11-17
+
+- **Hito R cerrado y probado con la PYNQ-Z1** (commits `3a52e11`, `3667c00`, docs
+  `5c5182d`): recordada → «Es esta tarjeta: digilent-pynq-z1»; tras `--forget` → «Es
+  una de estas», 11 candidatas, ZedBoard descartada por el USB, sin elegir sola;
+  recordada de nuevo. El producto real sigue siendo «Digilent Adept USB Device».
+- **Ejemplo de 7 segmentos** (`ejemplos/siete_segmentos/`, `117ddd6`): dos dígitos
+  hexadecimales (SW1-SW0, BTN3-BTN0) multiplexados, en los LED porque la PYNQ-Z1 no
+  tiene display. Simulado (64 valores, 0 errores) y cargado en la placa desde el CLI
+  y desde la GUI («Cargar → Compilar y cargar el VHDL del editor»); el usuario
+  confirmó los cuatro casos. Colores RGB citados de PYNQ v2.7.0 (`base.xdc`
+  d0484b75…, `pynq/lib/rgbled.py` 86c0ce4f…).
+- **Aviso falso del dibujo con `process` corregido** (`59586d9`): ver «Mejoras menores».
 
 - **Hito 4 cerrado (2026-11-12)**: `ufbr build [--dry-run]` con los backends
   `openxc7` (libre; genera para la PYNQ-Z1 el mismo bitstream que funcionó en la
@@ -158,7 +180,7 @@ Hecho:
 - [x] GUI: veredicto con razones, lista ordenada, reconocimiento por USB y «Recordar» sin IDCODE.
 
 Pendiente:
-- [ ] **Probar con la PYNQ-Z1 conectada**: recordada → «Es esta tarjeta: digilent-pynq-z1»;
+- [x] **Probar con la PYNQ-Z1 conectada** (2026-11-17, salió bien): recordada → «Es esta tarjeta: digilent-pynq-z1»;
       tras `--forget` → 11 candidatas, ZedBoard descartada, sin elegir sola. Comprobar que el
       producto real sigue siendo «Digilent Adept USB Device».
 - [ ] **Decidir**: ¿guardar cadenas de producto observadas (la de la PYNQ-Z1 no está en apio)
@@ -269,8 +291,11 @@ qué había cargado antes y qué LED exactamente.
       hace una vez y en segundo plano, pero podría validarse solo al instalar.
 - [x] Documentación: guía e informe técnico de UFBR (LaTeX) actualizados con los hitos
       4 a 6 el 2026-11-12 (código del commit `a4501f5`).
-- [ ] **GUI de VHDLLearn, «Circuito lógico»: aviso falso con `process`** (visto el
-      2026-11-17 con `siete_seg_gui.vhd`, que GHDL da por correcto). `VhdlParser`
+- [x] **GUI de VHDLLearn, «Circuito lógico»: aviso falso con `process`** (visto el
+      2026-11-17 con `siete_seg_gui.vhd`, que GHDL da por correcto). **Arreglo mínimo
+      hecho en `59586d9`**: `Design.assignedInSkipped`, y el aviso dice «se asigna dentro
+      de un bloque que aún no se dibuja (línea N)». **Queda lo mejor**: dibujar el
+      `process`. `VhdlParser`
       omite los `process` (`VhdlParser.java:693`, «aún no se dibujan»), así que
       `NetlistBuilder` (`NetlistBuilder.java:357`) no ve las asignaciones hechas dentro
       y avisa «La señal 'alto' se usa pero nunca se le asigna un valor». Mínimo: contar
@@ -283,7 +308,7 @@ qué había cargado antes y qué LED exactamente.
 ```sh
 cd ~/VHDL_learn/VHDLLearn
 git switch ufbr-v0.1
-mvn package                    # 216 tests
+mvn package                    # 220 tests
 ./ufbr boards check            # ✔ boards/pynq-z2.yaml
 ./ufbr boards search basys     # descarga el catálogo la primera vez
 ./ufbr boards list             # incluidas y descargadas

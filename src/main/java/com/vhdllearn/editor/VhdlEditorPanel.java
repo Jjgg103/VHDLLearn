@@ -81,6 +81,8 @@ public class VhdlEditorPanel extends JPanel {
     private record Mark(Position start, Position end, GhdlDiagnostic diag, Object tag) { }
     private final List<Mark> marks = new ArrayList<>();
     private final UndoManager undoManager = new UndoManager();
+    /** Mientras no es {@code null}, las ediciones se juntan en una sola (ver {@link #replaceText}). */
+    private javax.swing.undo.CompoundEdit compound;
     private File file;
     private boolean modified;
     private Runnable onStateChange = () -> { };
@@ -136,7 +138,11 @@ public class VhdlEditorPanel extends JPanel {
                     && de.getType() == DocumentEvent.EventType.CHANGE) {
                 return;
             }
-            undoManager.addEdit(e.getEdit());
+            if (compound != null) {
+                compound.addEdit(e.getEdit());
+            } else {
+                undoManager.addEdit(e.getEdit());
+            }
         });
 
         doc.addDocumentListener(new DocumentListener() {
@@ -236,6 +242,45 @@ public class VhdlEditorPanel extends JPanel {
         this.file = f;
         this.modified = false;
         onStateChange.run();
+    }
+
+    /**
+     * Sustituye todo el texto como una sola edición: un Ctrl+Z la deshace entera.
+     * Solo cambia las líneas que difieren, y el cursor se queda en la misma línea.
+     */
+    public void replaceText(String text) {
+        String old = textPane.getText();
+        if (old.equals(text)) {
+            return;
+        }
+        // prefijo y sufijo comunes: solo se reescribe el trozo del medio
+        int start = 0;
+        int max = Math.min(old.length(), text.length());
+        while (start < max && old.charAt(start) == text.charAt(start)) {
+            start++;
+        }
+        int endOld = old.length();
+        int endNew = text.length();
+        while (endOld > start && endNew > start && old.charAt(endOld - 1) == text.charAt(endNew - 1)) {
+            endOld--;
+            endNew--;
+        }
+        int line = getCaretLine();
+        compound = new javax.swing.undo.CompoundEdit();
+        try {
+            javax.swing.text.Document doc = textPane.getDocument();
+            doc.remove(start, endOld - start);
+            doc.insertString(start, text.substring(start, endNew), null);
+        } catch (javax.swing.text.BadLocationException ex) {
+            throw new IllegalStateException(ex);
+        } finally {
+            compound.end();
+            undoManager.addEdit(compound);
+            compound = null;
+        }
+        javax.swing.text.Element root = textPane.getDocument().getDefaultRootElement();
+        int l = Math.min(Math.max(1, line), root.getElementCount());
+        textPane.setCaretPosition(root.getElement(l - 1).getStartOffset());
     }
 
     /** Código VHDL actual del editor (lo usará el simulador). */

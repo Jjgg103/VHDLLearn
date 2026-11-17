@@ -111,6 +111,7 @@ public final class UfbrCli {
             case "import" -> usage(() -> new ImportCommand(out, err).run(rest));
             case "ports" -> usage(() -> new PortsCommand(out, err, analyzers).run(rest));
             case "map" -> usage(() -> new MapCommand(out, err, boards, analyzers, services).run(rest));
+            case "adapt" -> usage(() -> new AdaptCommand(out, err, boards, analyzers, services).run(rest));
             case "build" -> usage(() -> new BuildCommand(out, err, boards, analyzers, services, backends, hardware)
                     .run(rest));
             case "synth" -> usage(() -> new SynthCommand(out, err, analyzers, backends.tools()).run(rest));
@@ -168,6 +169,11 @@ public final class UfbrCli {
                   map <top.vhd> --board <id> [--allow-unverified] [--no-ghdl]
                                          Asigna cada bit de la entidad superior a un pin de la tarjeta
                                          (por nombre o con anotaciones -- ufbr: port=... resource=...)
+                  adapt <top.vhd> --board <id> [--write | -o <salida.vhd>] [--no-ghdl]
+                                         Reescribe el VHDL para la tarjeta (como «Adaptar» en la GUI):
+                                         anota los puertos que no se conectan solos, ajusta los que tienen
+                                         más bits que pines libres, las constantes de frecuencia y los
+                                         números de ciclos. Sin --write ni -o solo muestra los cambios
                   build <top.vhd> --board <id> [--backend <id>] [-o <dir>] [--dry-run] [--allow-unverified]
                         [--allow-timing-fail] [--program [--busdev <bus:dev>] [--cable <cable>]]
                                          Genera las restricciones y los scripts y compila hasta el

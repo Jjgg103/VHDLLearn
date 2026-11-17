@@ -277,7 +277,9 @@ public class MainWindow extends JFrame {
     /** Abre (o trae al frente) la ventana de conexiones FPGA. */
     private void openFpgaConnections() {
         if (fpgaDialog == null || !fpgaDialog.isDisplayable()) {
-            fpgaDialog = new FpgaConnectionsDialog(this, this::designForFpga);
+            fpgaDialog = new FpgaConnectionsDialog(this, this::designForFpga,
+                    new FpgaConnectionsDialog.EditorAccess(editor::getText, editor::replaceText,
+                            editor::getDisplayName));
         }
         fpgaDialog.setVisible(true);
         fpgaDialog.toFront();

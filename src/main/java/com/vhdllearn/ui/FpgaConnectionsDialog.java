@@ -1,6 +1,9 @@
 package com.vhdllearn.ui;
 
+import com.vhdllearn.ufbr.adapt.Adaptation;
 import com.vhdllearn.ufbr.board.BoardRepository;
+import com.vhdllearn.ufbr.hdl.HdlAnalyzer;
+import com.vhdllearn.ufbr.model.Board;
 import com.vhdllearn.ufbr.hw.BoardRecognizer;
 import com.vhdllearn.ufbr.hw.UsbEvidence;
 import com.vhdllearn.ufbr.hw.Verdict;
@@ -25,6 +28,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javax.swing.JFileChooser;
 import javax.swing.JMenuItem;
@@ -111,10 +115,13 @@ public final class FpgaConnectionsDialog extends JDialog {
     private final BoardService service = BoardService.standard();
     private InstalledBoardsDialog boardsDialog;
     private final JButton rememberBtn = new JButton("Recordar esta tarjeta");
+    private final JButton adaptBtn = new JButton("Adaptar");
     private final JButton forgetBtn = new JButton("Olvidar");
     private final JButton loadBtn = new JButton("Cargar ▾");
     /** Guarda el VHDL del editor si hace falta y da su ruta; vacío si no hay o el usuario cancela. */
     private final Supplier<Optional<Path>> design;
+    /** El editor, para «Adaptar»; {@code null} si la ventana se abre sin él. */
+    private final EditorAccess editor;
     /** Hay una compilación o una carga en marcha. */
     private boolean busy;
 
@@ -130,17 +137,35 @@ public final class FpgaConnectionsDialog extends JDialog {
     private UsbDevice lastRecognized;
     private String lastCable;
 
+    /**
+     * Acceso al código del editor para «Adaptar».
+     *
+     * @param text    el código actual
+     * @param replace sustituye el código (como una sola edición que se puede deshacer)
+     * @param name    nombre del archivo, para los mensajes
+     */
+    public record EditorAccess(Supplier<String> text, Consumer<String> replace, Supplier<String> name) {
+    }
+
     public FpgaConnectionsDialog(Window owner) {
-        this(owner, Optional::empty);
+        this(owner, Optional::empty, null);
+    }
+
+    public FpgaConnectionsDialog(Window owner, Supplier<Optional<Path>> design) {
+        this(owner, design, null);
     }
 
     /**
      * @param design se llama en el hilo de Swing al elegir «Compilar y cargar el VHDL del
      *               editor»: guarda el archivo si hace falta y devuelve su ruta
      */
-    public FpgaConnectionsDialog(Window owner, Supplier<Optional<Path>> design) {
+    /**
+     * @param editor el editor, para «Adaptar»; {@code null} oculta el botón
+     */
+    public FpgaConnectionsDialog(Window owner, Supplier<Optional<Path>> design, EditorAccess editor) {
         super(owner, "Conexiones FPGA", ModalityType.MODELESS);
         this.design = design;
+        this.editor = editor;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         setSize(1010, 560);
         setLocationRelativeTo(owner);
@@ -177,6 +202,10 @@ public final class FpgaConnectionsDialog extends JDialog {
         recognize.addActionListener(e -> recognizeSelected());
         rememberBtn.addActionListener(e -> rememberSelected());
         forgetBtn.addActionListener(e -> forgetSelected());
+        adaptBtn.setToolTipText("Reescribe el VHDL del editor para que funcione en esta tarjeta: conecta los "
+                + "puertos, ajusta los anchos y las constantes del reloj (con vista previa)");
+        adaptBtn.addActionListener(e -> adaptSelected());
+        adaptBtn.setVisible(editor != null);
         loadBtn.setToolTipText("Compilar el VHDL del editor y cargarlo en esta tarjeta, o cargar un .bit ya hecho"
                 + " (en la SRAM de la FPGA: se borra al apagar la tarjeta)");
         loadBtn.addActionListener(e -> loadMenu().show(loadBtn, 0, loadBtn.getHeight()));
@@ -323,6 +352,8 @@ public final class FpgaConnectionsDialog extends JDialog {
         JPanel btns = new JPanel();
         btns.setLayout(new BoxLayout(btns, BoxLayout.X_AXIS));
         btns.add(rememberBtn);
+        btns.add(Box.createHorizontalStrut(4));
+        btns.add(adaptBtn);
         btns.add(Box.createHorizontalStrut(4));
         btns.add(forgetBtn);
         btns.add(Box.createHorizontalStrut(12));
@@ -548,6 +579,16 @@ public final class FpgaConnectionsDialog extends JDialog {
                 || sel instanceof Verdict.Option)
                 && r.dev().equals(lastRecognized));
         forgetBtn.setEnabled(r != null && r.status() == Status.KNOWN);
+        adaptBtn.setEnabled(editor != null && !busy && adaptBoardId() != null);
+        if (editor != null && adaptBoardId() == null && sel instanceof LitexCatalog.Entry
+                && r != null && r.dev().equals(lastRecognized)) {
+            adaptBtn.setToolTipText("Esta tarjeta aún no está instalada: pulsa «Recordar esta tarjeta» para "
+                    + "descargarla y después «Adaptar»");
+        } else if (editor != null) {
+            adaptBtn.setToolTipText("Reescribe el VHDL del editor para que funcione en "
+                    + Optional.ofNullable(adaptBoardId()).orElse("la tarjeta reconocida")
+                    + ": conecta los puertos, ajusta los anchos y las constantes del reloj (con vista previa)");
+        }
         loadBtn.setEnabled(r != null && r.status() == Status.KNOWN && ofl.isPresent() && !busy);
         recognize.setEnabled(recognize.isEnabled() && !busy);
     }
@@ -856,6 +897,88 @@ public final class FpgaConnectionsDialog extends JDialog {
             JOptionPane.showMessageDialog(this, "No se pudo guardar:\n" + ex.getMessage(),
                     "Recordar tarjeta", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    // ------------------------------------------------------------------ adaptar
+
+    /**
+     * Tarjeta para «Adaptar»: la recordada del adaptador seleccionado o, recién
+     * reconocida, la candidata elegida si ya está instalada; {@code null} si no hay.
+     */
+    private String adaptBoardId() {
+        Row r = list.getSelectedValue();
+        if (r == null) {
+            return null;
+        }
+        if (r.dev().equals(lastRecognized)) {
+            Object sel = candidates.getSelectedItem();
+            if (sel instanceof BoardRecognizer.Candidate c) {
+                return c.board().id();
+            }
+            if (sel instanceof Verdict.Option o && o.installed()) {
+                return o.id();
+            }
+        }
+        if (r.status() == Status.KNOWN) {
+            return known.lookup(r.dev()).map(KnownProbes.Known::board).orElse(null);
+        }
+        return null;
+    }
+
+    /** Adapta el VHDL del editor a la tarjeta y muestra la vista previa. */
+    private void adaptSelected() {
+        String id = adaptBoardId();
+        if (editor == null || id == null) {
+            return;
+        }
+        Object sel = candidates.getSelectedItem();
+        Board given = sel instanceof BoardRecognizer.Candidate c && c.board().id().equals(id) ? c.board() : null;
+        String source = editor.text().get();
+        String name = editor.name().get();
+        busy = true;
+        updateButtons();
+        result.append("\nAdaptando " + name + " a " + id + "...\n");
+        new SwingWorker<Adaptation, Void>() {
+            private Board board;
+
+            @Override
+            protected Adaptation doInBackground() {
+                board = given != null ? given : service.repository().find(id)
+                        .flatMap(e -> e.result().board())
+                        .orElseThrow(() -> new IllegalStateException("la tarjeta " + id + " no está instalada"));
+                return Adaptation.run(source, board, name, new HdlAnalyzer());
+            }
+
+            @Override
+            protected void done() {
+                busy = false;
+                updateButtons();
+                Adaptation a;
+                try {
+                    a = get();
+                } catch (ExecutionException ex) {
+                    result.append("✘ No se pudo adaptar: " + ex.getCause().getMessage() + "\n");
+                    return;
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                String boardName = Optional.ofNullable(board.board().name().value()).orElse(id);
+                result.append(a.result().changes().size() + " cambio(s) propuesto(s)"
+                        + (a.ready() ? "" : "; quedan problemas") + ".\n");
+                new AdaptDialog(FpgaConnectionsDialog.this, boardName, name, a, text -> {
+                    if (!editor.text().get().equals(source)) {
+                        JOptionPane.showMessageDialog(FpgaConnectionsDialog.this, "El código del editor cambió "
+                                + "mientras se adaptaba; pulsa «Adaptar» otra vez.", "Adaptar",
+                                JOptionPane.WARNING_MESSAGE);
+                        return;
+                    }
+                    editor.replace().accept(text);
+                    result.append("✔ Aplicado al editor (Ctrl+Z lo deshace). Guarda y usa «Cargar» para "
+                            + "probarlo en la tarjeta.\n");
+                }).setVisible(true);
+            }
+        }.execute();
     }
 
     /** Abre (o trae al frente) la ventana «Tarjetas instaladas». */

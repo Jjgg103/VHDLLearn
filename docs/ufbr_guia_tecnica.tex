@@ -95,7 +95,7 @@
   compilación, informes, programación, línea de comandos, pruebas y recetas}
 \author{Estado del código en el commit \texttt{3667c00} (rama \texttt{ufbr-v0.1}, hitos 0 a 6,
   detección, catálogo y reconocimiento en dos pasos, hito R) y, para «Adaptar», en el
-  commit \texttt{f1a26f7}}
+  commit \texttt{edd4c0b}}
 \date{}
 
 \begin{document}
@@ -106,7 +106,7 @@
 La guía se lee con el código abierto al lado. Las referencias del tipo
 \lin{SourceCitations.java}{120} indican archivo y línea en el commit \texttt{3667c00}, salvo
 las de la sección~\ref{sec:adaptar} y de las clases de «Adaptar», que son del commit
-\texttt{f1a26f7}. Si el código cambia, búscalas por el nombre del método.
+\texttt{edd4c0b}. Si el código cambia, búscalas por el nombre del método.
 \begin{itemize}
   \item Las secciones~\ref{sec:general} a~\ref{sec:repositorio} dan la visión de conjunto.
   \item La sección~\ref{sec:modelo} describe el formato de las tarjetas y la regla de
@@ -718,7 +718,8 @@ asignación concurrente al final de la arquitectura.
 
 \subsection{El proceso}
 
-\metodo{Adaptation.run} (\lin{Adaptation.java}{37}) primero deshace, con \clase{Reverter},
+\metodo{Adaptation.run} (\lin{Adaptation.java}{37}) primero deshace, con
+\metodo{Reverter.revert} (\lin{Reverter.java}{53}),
 los puertos \texttt{\_placa} de una adaptación anterior: el puerto vuelve a su nombre y su tipo
 (los da el comentario de la señal, «antes era el puerto; ahora va a la tarjeta por \ldots») y
 se quitan la señal, las asignaciones y las anotaciones que escribió «Adaptar», que reconoce por
@@ -738,11 +739,13 @@ resultado se puede compilar y cargar tal cual.
     adaptando. Un puerto con todos sus bits asignados y sin errores en su línea no se toca, y
     sus pines se apuntan como ocupados. Un puerto con anotaciones que \emph{no valen} en esta
     tarjeta (normalmente, las de una adaptación a otra: \texttt{user\_led} no existe en la
-    Arty) pierde esas anotaciones y se vuelve a conectar desde cero; el cambio dice qué
+    Arty) pierde esas anotaciones (\metodo{removeAnnotation}, \lin{Adapter.java}{266}: la
+    línea entera, o solo el comentario si hay código delante) y se vuelve a conectar desde
+    cero; «conectado» lo decide \metodo{connected} (\lin{Adapter.java}{248}); el cambio dice qué
     recursos no existen. Por eso adaptar dos veces a la misma tarjeta no cambia nada la
     segunda, y adaptar a X y después a Y da lo mismo que adaptar el original a Y.
-  \item \textbf{Cada puerto pendiente} (\metodo{adaptPort}, \lin{Adapter.java}{246}). El
-    \emph{papel} sale del nombre (\metodo{role}, \lin{Adapter.java}{1012}; las palabras están
+  \item \textbf{Cada puerto pendiente} (\metodo{adaptPort}, \lin{Adapter.java}{300}). El
+    \emph{papel} sale del nombre (\metodo{role}, \lin{Adapter.java}{1066}; las palabras están
     en \texttt{HINTS}, \lin{Adapter.java}{99}) y debe cuadrar con la dirección:
 \end{enumerate}
 
@@ -767,28 +770,28 @@ sin pista & --- & \texttt{out}: LED; \texttt{in}: interruptor, botón \\
     recurso donde el puerto cabe entero o, si no cabe en ninguno, el que tiene más libres.
     Unos interruptores no se vuelven botones por faltar bits, porque se comportan distinto.
     Un \texttt{inout} no se adapta.
-  \item \textbf{Elegir los pines} (\metodo{connect}, \lin{Adapter.java}{375}). Cada pin libre
+  \item \textbf{Elegir los pines} (\metodo{connect}, \lin{Adapter.java}{429}). Cada pin libre
     es un \clase{Slot} (recurso y \clase{PinSpec}, que se escribe \texttt{led[2]} o
     \texttt{rgb\_led0.g}). Una \emph{salida} que no cabe en los LED sigue por las demás luces
-    libres (\texttt{LIGHTS}, \lin{Adapter.java}{368}: LED y LED RGB), en el orden de la
+    libres (\texttt{LIGHTS}, \lin{Adapter.java}{422}: LED y LED RGB), en el orden de la
     descripción de la tarjeta. Si se puede, el bit~$i$ va al índice~$i$
-    (\metodo{choose}, \lin{Adapter.java}{469}); si no, a los libres en orden, del bit menos
+    (\metodo{choose}, \lin{Adapter.java}{523}); si no, a los libres en orden, del bit menos
     significativo al más.
-  \item \textbf{Escribir.} \metodo{annotateBits} (\lin{Adapter.java}{497}) pone una sola
+  \item \textbf{Escribir.} \metodo{annotateBits} (\lin{Adapter.java}{551}) pone una sola
     anotación en la línea del puerto si un recurso entero encaja bit a bit
     (\texttt{-- ufbr: resource=led}); si no, una línea por bit
     (\texttt{-- ufbr: port=led(4) resource=rgb\_led0.r}). Si en la línea hay varios puertos,
     la anotación va aparte, con \texttt{port=}.
   \item \textbf{Puerto \texttt{\_placa}}, solo si aun así faltan pines o el recurso es activo
-    a nivel bajo (con dato confiable). \metodo{renamePort} (\lin{Adapter.java}{577}) renombra
+    a nivel bajo (con dato confiable). \metodo{renamePort} (\lin{Adapter.java}{631}) renombra
     el puerto en su declaración y, si hay que recortar, cambia su rango a
     \texttt{(k-1 downto 0)}; sabe separar una declaración de varios nombres
     (\texttt{a, b : in ...}) y una línea con varias declaraciones. \metodo{writeWrappers}
-    (\lin{Adapter.java}{742}) declara la señal interna tras el \texttt{is} de la arquitectura y
+    (\lin{Adapter.java}{796}) declara la señal interna tras el \texttt{is} de la arquitectura y
     escribe las asignaciones antes de su \texttt{end} (\metodo{architecture},
-    \lin{Adapter.java}{691}). Las salidas muestran los bits bajos; en las entradas, los bits
+    \lin{Adapter.java}{745}). Las salidas muestran los bits bajos; en las entradas, los bits
     que sobran valen \texttt{'0'}.
-  \item \textbf{Reloj} (\metodo{adaptClock}, \lin{Adapter.java}{760}). Con la frecuencia del
+  \item \textbf{Reloj} (\metodo{adaptClock}, \lin{Adapter.java}{814}). Con la frecuencia del
     reloj usado (si es confiable):
     \begin{itemize}
       \item las constantes y genéricos enteros o reales cuyo nombre habla de frecuencia
@@ -798,7 +801,7 @@ sin pista & --- & \texttt{out}: LED; \texttt{in}: interruptor, botón \\
       \item la frecuencia para la que se escribió el diseño sale de esas constantes o, si no
         hay, de un único valor «\texttt{N MHz}» en los comentarios;
       \item si se conoce y es otra, cada literal entero $\ge 10\,000$ (\texttt{MIN\_CYCLES},
-        \lin{Adapter.java}{65}) se escala con \metodo{scale} (\lin{Adapter.java}{899}),
+        \lin{Adapter.java}{65}) se escala con \metodo{scale} (\lin{Adapter.java}{953}),
         respetando el «$-1$» de las cuentas: \texttt{99\_999\_999} a 100~MHz pasa a
         \texttt{124\_999\_999} a 125~MHz. Se avisa si el número nuevo necesita más bits;
       \item si no se conoce, no se cambia nada y se avisa con los literales sospechosos.
@@ -2092,7 +2095,8 @@ YAML de \archivo{boards/}.
 \section{Pruebas}
 \label{sec:pruebas}
 
-\texttt{mvn package} ejecuta 245 pruebas en unos 8~s. Ninguna necesita Vivado, internet,
+\texttt{mvn package} ejecuta 245 pruebas en unos 8~s: las 241 de UFBR de esta tabla y 4 del
+dibujo de circuitos de VHDLLearn (\clase{NetlistBuilderProcessTest}). Ninguna necesita Vivado, internet,
 el flujo libre ni una tarjeta conectada. \clase{GhdlRunnerTest} y tres de \clase{HdlAnalyzerTest} se omiten
 si no hay GHDL.
 

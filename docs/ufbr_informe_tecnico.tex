@@ -64,7 +64,7 @@
   \large Universal FPGA Board Recognition\\[4pt]
   \large Informe técnico: fundamentos, decisiones, fuentes de datos,
   verificación y rendimiento de los hitos 0 a 6, la detección y el catálogo de tarjetas}
-\author{Proyecto VHDLLearn --- rama \texttt{ufbr-v0.1}, hasta el commit \texttt{f1a26f7}}
+\author{Proyecto VHDLLearn --- rama \texttt{ufbr-v0.1}, hasta el commit \texttt{a6f102d}}
 \date{9 a 12 de noviembre de 2026}
 
 \begin{document}
@@ -100,7 +100,7 @@ segundo paso del reconocimiento: tras el chip, el adaptador USB, comparado con d
 citadas (la tabla de apio y \texttt{openFPGALoader --list-boards}); la respuesta pasa a ser
 graduada («es esta tarjeta», «es una de estas», «solo sé el chip»), una iCE40 se reconoce solo
 por USB y \texttt{ufbr synth} sintetiza para un chip sin tarjeta. Termina con la verificación
-(216 pruebas), el rendimiento medido, las limitaciones y los próximos pasos.
+(245 pruebas), el rendimiento medido, las limitaciones y los próximos pasos.
 \end{abstract}
 
 \tableofcontents
@@ -1076,33 +1076,34 @@ y sin tarjeta (las que usan GHDL se omiten si no está instalado; aquí se ejecu
 \toprule
 Clase & Pruebas & Tiempo (s) \\
 \midrule
-\clase{UfbrCliTest} & 27 & 0,43 \\
-\clase{MapperTest} & 20 & 0,42 \\
+\clase{UfbrCliTest} & 27 & 0,29 \\
+\clase{MapperTest} & 20 & 0,4 \\
+\clase{BackendTest} & 18 & 0,07 \\
 \clase{AdapterTest} & 17 & 0,27 \\
-\clase{BackendTest} & 18 & 0,09 \\
-\clase{BoardLoaderTest} & 15 & 0,08 \\
+\clase{BoardLoaderTest} & 16 & 0,05 \\
+\clase{DetectCommandTest} & 13 & 0,66 \\
 \clase{HwTest} & 13 & 0,12 \\
-\clase{XdcImporterTest} & 12 & 0,05 \\
-\clase{ProgramCommandTest} & 11 & 0,37 \\
-\clase{HdlAnalyzerTest} & 11 & 0,06 \\
-\clase{LitexImporterTest} & 10 & 0,08 \\
-\clase{VhdlParserRangeTest} & 10 & 0,04 \\
-\clase{SourceCitationsTest} & 9 & 0,07 \\
-\clase{PynqZ2BoardTest} & 6 & 0,13 \\
-\clase{ArtyZ7BoardTest} & 7 & 0,15 \\
-\clase{BoardServiceTest} & 8 & 0,78 \\
-\clase{DetectCommandTest} & 13 & 0,79 \\
-\clase{UsbRecognitionTest} & 8 & 0,11 \\
-\clase{ChipSynthTest} & 3 & 0,01 \\
+\clase{XdcImporterTest} & 12 & 0,03 \\
+\clase{HdlAnalyzerTest} & 11 & 0,05 \\
+\clase{ProgramCommandTest} & 11 & 0,28 \\
+\clase{LitexImporterTest} & 10 & 0,06 \\
+\clase{VhdlParserRangeTest} & 10 & 0,03 \\
+\clase{SourceCitationsTest} & 9 & 0,02 \\
+\clase{BoardServiceTest} & 8 & 1,27 \\
+\clase{UsbRecognitionTest} & 8 & 0,06 \\
+\clase{ArtyZ7BoardTest} & 7 & 0,08 \\
+\clase{PynqZ2BoardTest} & 6 & 0,09 \\
 \clase{ConstEvalTest} & 4 & 0,01 \\
-\clase{ProcessRunnerTest} & 4 & 1,04 \\
-\clase{ExecutablesTest} & 3 & 0,03 \\
-\clase{GhdlRunnerTest} & 3 & 0,11 \\
-\clase{BoardsCatalogCommandTest} & 3 & 0,32 \\
 \clase{FpgaConnectionsDialogTest} & 4 & 0,04 \\
-\clase{ArchitectureTest} & 1 & 0,03 \\
+\clase{NetlistBuilderProcessTest} (GUI) & 4 & 0,07 \\
+\clase{ProcessRunnerTest} & 4 & 1,03 \\
+\clase{BoardsCatalogCommandTest} & 3 & 0,29 \\
+\clase{ChipSynthTest} & 3 & 0,01 \\
+\clase{ExecutablesTest} & 3 & 0,03 \\
+\clase{GhdlRunnerTest} & 3 & 0,05 \\
+\clase{ArchitectureTest} & 1 & 0,04 \\
 \midrule
-Total & 216 & \\
+Total & 245 & \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1237,6 +1238,14 @@ de 1~s. Las pruebas más importantes para la seguridad son:
         \texttt{xc7z020}, 1~BUFG, 6~CARRY4, 24~FDRE, 1~IBUF, 1~INV y 4~OBUF (37 celdas, 2,2~s),
         y para \texttt{ice40up5k}, 22~SB\_CARRY, 24~SB\_DFF y 24~SB\_LUT4 (70 celdas, 0,5~s).
     \end{itemize}
+  \item \textbf{Hito~R con la PYNQ-Z1 conectada} (17 de noviembre): recordada, \texttt{detect}
+    responde «Es esta tarjeta: digilent-pynq-z1»; tras \texttt{--forget}, «Es una de estas» con
+    11 candidatas, la ZedBoard descartada por el USB y sin elegir sola; después se recordó de
+    nuevo. La cadena de producto real sigue siendo «Digilent Adept USB Device».
+  \item \textbf{Ejemplo de 7 segmentos en la PYNQ-Z1} (\commit{117ddd6}): dos dígitos
+    hexadecimales multiplexados en los LED (la placa no tiene display); simulado (64 valores,
+    0 errores) y cargado desde el CLI y desde la GUI («Cargar \flecha{} Compilar y cargar el VHDL
+    del editor»). \textbf{El usuario confirmó} los cuatro casos probados.
   \item \textbf{«Adaptar» en la Arty Z7-20} (17 de noviembre, tarde; tarjeta conectada):
     \begin{itemize}
       \item GUI en un X virtual: con un contador escrito para 100~MHz y 8 LED en el editor,
@@ -1425,8 +1434,9 @@ de la tabla de apio (36~KB), y solo si apio no está instalado.
   \item Una iCE40 ya se reconoce (solo por USB), pero no hay backend iCE40: «Cargar» y
     \texttt{build} fallarán con «ningún backend sirve». \texttt{ufbr synth} solo da celdas
     tras la síntesis, no ocupación ni tiempos tras colocar.
-  \item El hito~R no se ha probado con una tarjeta conectada: la PYNQ-Z1 estaba
-    desconectada y no hay ninguna iCE40 (§\ref{sec:verif-manual}).
+  \item El hito~R solo se ha probado con tarjetas del xc7z020 (la PYNQ-Z1; la Arty Z7-20 se
+    reconoció y se recordó): no hay ninguna iCE40 para probar el reconocimiento solo por USB
+    (§\ref{sec:verif-manual}).
   \item 15 plataformas de LiteX no se leen, y los conectores (Pmod, Arduino) de LiteX no se
     importan como recursos porque LiteX no da su estándar.
   \item El nombre de una tarjeta descargada sale del nombre del archivo
@@ -1465,9 +1475,6 @@ de la tabla de apio (36~KB), y solo si apio no está instalado.
     reconocimiento y la carga fuera de la PYNQ-Z1.
   \item \textbf{Avisar a openXC7 del fallo de \texttt{fasm2frames}}, con el diseño que lo
     reproduce (está en \archivo{docs/PENDIENTE.md}), si el usuario lo aprueba.
-  \item \textbf{Probar el hito~R con la PYNQ-Z1 conectada}: primero recordada («Es esta
-    tarjeta» por lo recordado) y después tras \texttt{--forget} (deben salir las 11 candidatas
-    con la PYNQ-Z1 entre las «USB compatible»).
   \item \textbf{Decidir si las cadenas de producto observadas cuentan como fuente}: la de la
     PYNQ-Z1 («Digilent Adept USB Device») no está en apio. Guardarla exigiría una fuente nueva
     (una observación del usuario, con fecha y número de serie) y decidir su confianza; hoy UFBR

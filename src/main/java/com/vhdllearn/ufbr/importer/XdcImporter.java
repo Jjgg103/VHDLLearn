@@ -311,10 +311,12 @@ public final class XdcImporter implements Importer {
             }
             if (vector) {
                 pins.sort(Comparator.comparing(PinSpec::index));
+                int first = pins.getFirst().index();
                 for (int i = 0; i < pins.size(); i++) {
-                    if (pins.get(i).index() != i) {
+                    if (pins.get(i).index() != first + i) {
                         issues.add(Problem.warning(at(ports.getFirst().lines.getFirst()), "el vector '" + id
-                                + "' no tiene los índices 0.." + (pins.size() - 1) + " completos"));
+                                + "' no tiene índices consecutivos (" + first + ".." + (first + pins.size() - 1)
+                                + ")"));
                         break;
                     }
                 }

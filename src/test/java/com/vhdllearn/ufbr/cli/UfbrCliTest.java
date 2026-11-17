@@ -100,7 +100,7 @@ class UfbrCliTest {
     @Test
     void boardsShowDeTarjetaInexistente() {
         assertEquals(UfbrCli.EXIT_FAILURE, run("boards", "show", "zedboard", "--boards-dir", "boards"));
-        assertTrue(err().contains("Disponibles: pynq-z2"), err());
+        assertTrue(err().contains("Disponibles: digilent-arty-z7-20, pynq-z2"), err());
     }
 
     @Test

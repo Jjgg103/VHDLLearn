@@ -129,6 +129,14 @@ class BoardLoaderTest {
     }
 
     @Test
+    void indicesQueEmpiezanEnUnoSonValidos() {
+        // así numera Digilent los Pmod de la Arty Z7 (ja_p[1..4])
+        BoardLoader.Result r = load(MINIMA.replace("{index: 1, pin: \"37\"", "{index: 2, pin: \"37\"")
+                .replace("{index: 0, ", "{index: 1, "));
+        assertTrue(r.ok(), messages(r));
+    }
+
+    @Test
     void idRepetidoEntreRelojYRecurso() {
         BoardLoader.Result r = load(MINIMA.replace("  - id: led\n", "  - id: clk\n"));
         assertFalse(r.ok());

@@ -132,7 +132,8 @@ public class BoardServiceTest {
         List<String> removed = svc.use("digilent-arty-a7-35");
         assertEquals(List.of("tul-pynq-z2"), removed);
         assertEquals(Set.of("digilent-basys3", "digilent-arty-a7-35"),
-                Set.copyOf(svc.repository().ids().stream().filter(id -> !id.equals("pynq-z2")).toList()));
+                Set.copyOf(svc.repository().ids().stream()
+                        .filter(id -> !BoardRepository.bundled().ids().contains(id)).toList()));
         assertFalse(Files.exists(svc.store().boardsDir().resolve("sources/tul-pynq-z2")), "se borra también la fuente");
         assertEquals(LocalDate.now().toString(), svc.store().get("digilent-arty-a7-35").orElseThrow().lastUsed());
 

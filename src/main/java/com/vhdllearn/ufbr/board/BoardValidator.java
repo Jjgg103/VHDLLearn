@@ -80,9 +80,13 @@ public final class BoardValidator {
                     out.add(Problem.error(where, "índice repetido: " + p.index()));
                 }
             }
-            for (int i = 0; i < n; i++) {
+            // consecutivos; pueden empezar en 1 si así numera el fabricante (Pmod JA1..JA4 de
+            // la Arty Z7): el bit i del puerto va al pin de índice i, así que no hay ambigüedad
+            int min = seen.stream().min(Integer::compare).orElse(0);
+            for (int i = min; i < min + n; i++) {
                 if (!seen.contains(i)) {
-                    out.add(Problem.error(where, "los índices deben ir de 0 a " + (n - 1) + "; falta el " + i));
+                    out.add(Problem.error(where, "los índices deben ser consecutivos, de " + min + " a "
+                            + (min + n - 1) + "; falta el " + i));
                 }
             }
         }

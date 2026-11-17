@@ -146,9 +146,9 @@ class HwTest {
     void reconoceLaPynqZ2ConLaBaseReal() {
         BoardRecognizer.Recognition r = BoardRecognizer.recognize(OpenFpgaLoader.parseDetect(DETECT_ZYNQ),
                 BoardRepository.fromDirectory(Path.of("boards")));
-        assertEquals(List.of("pynq-z2"), r.candidates().stream().map(c -> c.board().id()).toList());
-        assertTrue(r.candidates().getFirst().exact());
-        assertTrue(r.candidates().getFirst().trusted());
+        // las dos tarjetas de la base con el xc7z020, exactas y con datos confiables
+        assertEquals(List.of("digilent-arty-z7-20", "pynq-z2"), r.candidates().stream().map(c -> c.board().id()).toList());
+        assertTrue(r.candidates().stream().allMatch(c -> c.exact() && c.trusted()));
         assertTrue(r.notes().stream().anyMatch(n -> n.contains("procesador ARM")), r.notes().toString());
     }
 

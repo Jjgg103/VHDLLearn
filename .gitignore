@@ -15,3 +15,8 @@ docs/*.lot
 # NetBeans
 nbproject/private/
 nbactions.xml
+
+# Lo que generan los ejemplos al compilarlos o simularlos
+ejemplos/*/build/
+ejemplos/*/sim/
+*.ghw

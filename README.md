@@ -150,6 +150,11 @@ su salida en la ventana.
 Para probarla sin placa: `-Dufbr.usb.sysfs=<dir>`, `-Dufbr.usb.devroot=<dir>` y
 `-DopenFPGALoader.path=<script>` (ver `docs/ARCHITECTURE.md`).
 
+## Ejemplos
+
+- `ejemplos/siete_segmentos/`: display de 7 segmentos de dos dígitos multiplexado,
+  con banco de pruebas; en la PYNQ-Z1 se ve en los LED. Probado en la placa.
+
 ## Seguridad del hardware
 
 Un pin o un estándar de E/S equivocado puede dañar la tarjeta. Por eso UFBR solo

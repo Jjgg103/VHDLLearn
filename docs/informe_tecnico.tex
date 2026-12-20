@@ -394,6 +394,14 @@ vuelto a cambiar o porque se ha lanzado una compilación completa.
     una simulación de 0\,ns no tiene ondas y sugiere escribir un testbench con \texttt{wait for}.
   \item \textbf{Manifiesto del JAR}. El \archivo{pom.xml} configura \texttt{maven-jar-plugin}
     con \texttt{Main-Class: com.vhdllearn.App}; ahora \texttt{java -jar} funciona.
+  \item \textbf{Aviso falso con \texttt{process}} (17 de noviembre, \commit{59586d9}). Con el
+    display de 7 segmentos (\archivo{ejemplos/siete\_segmentos}), que GHDL da por correcto, el
+    panel del circuito decía «La señal 'alto' se usa pero nunca se le asigna un valor»: el
+    analizador se salta los \texttt{process} y no veía la asignación de dentro. Ahora anota
+    las señales asignadas en los bloques omitidos y el aviso dice «se asigna dentro de un
+    bloque que aún no se dibuja (línea 84); aparece como una entrada». Lo mismo para una
+    salida asignada solo en un \texttt{process}. La comparación \texttt{if n <= lim} no cuenta
+    como asignación. Comprobado en la GUI y con cuatro pruebas JUnit.
 \end{itemize}
 
 \subsection{Organización del proyecto}
@@ -417,6 +425,8 @@ Commit & Descripción \\
 \commit{f157a2b} & \archivo{pom.xml}: clase principal en el manifiesto para ejecutar con
   \texttt{java -jar}. \\
 --- & Guía técnica e informe técnico (el commit que añade este documento). \\
+\commit{59586d9} & (rama \texttt{ufbr-v0.1}) Dibujo: sin aviso falso para señales asignadas
+  dentro de un \texttt{process}. \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -556,12 +566,16 @@ desde la última.
   \item \textbf{Subconjunto dibujado}. No se dibujan \texttt{process}, \texttt{generate},
     \texttt{block} ni instancias de componentes, que se omiten con un aviso. Las asignaciones a
     bits sueltos se dibujan como si fueran al vector completo. Se dibuja solo la primera
-    entidad del archivo.
+    entidad del archivo. Una señal asignada dentro de un \texttt{process} aparece como una
+    entrada, con un aviso que lo explica.
   \item \textbf{Un archivo por diseño}. GHDL solo recibe el texto del editor; no hay proyectos de
     varios archivos.
   \item \textbf{Opciones no persistentes}. Estándar, tiempo de simulación y entidad superior no
     se guardan entre sesiones.
-  \item \textbf{Sin pruebas automáticas}.
+  \item \textbf{Pocas pruebas automáticas de la GUI}. Desde la rama \texttt{ufbr-v0.1} hay
+    pruebas JUnit del analizador (\clase{VhdlParserRangeTest}) y del dibujo con
+    \texttt{process} (\clase{NetlistBuilderProcessTest}), pero no de la disposición ni de las
+    ventanas.
 \end{itemize}
 
 %======================================================================

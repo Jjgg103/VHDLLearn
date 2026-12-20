@@ -544,7 +544,14 @@ Rol & Análisis por descenso recursivo del subconjunto que se dibuja: puertos de
   condicionales (\texttt{when/else}) y seleccionadas (\texttt{with/select}). \\
 Tolerancia & Un error lanza \clase{ParseError}, que se anota en el \clase{Design} y se
   recupera con \metodo{resync}. Los \texttt{process}, \texttt{block}, \texttt{generate} e
-  instancias se saltan con un aviso. \\
+  instancias se saltan con un aviso. Desde el commit \texttt{59586d9}, al saltar un
+  \texttt{process}, \texttt{block} o \texttt{generate}, \metodo{noteSkippedTargets}
+  (\archivo{VhdlParser.java}\texttt{:731} en ese commit) anota en
+  \texttt{Design.assignedInSkipped} las señales que reciben valor dentro: un nombre
+  (con índice o campo opcionales) seguido de \texttt{<=} al principio de una sentencia, tras
+  \texttt{;}, \texttt{begin}, \texttt{then}, \texttt{else}, \texttt{loop}, \texttt{=>},
+  \texttt{:} o \texttt{generate}. Así no se confunde con la comparación \texttt{a <= b} de un
+  \texttt{if}. \\
 Resultado & \clase{Design}: \texttt{entityName}, \texttt{ports}, \texttt{signals},
   \texttt{constants}, \texttt{assignments} y \texttt{messages}. \clase{Expr} es una
   \texttt{sealed interface} con \clase{Ref}, \clase{Lit}, \clase{Op}, \clase{Cond} y
@@ -569,7 +576,10 @@ Reglas & \texttt{not (a and b)} \flecha{} NAND; \texttt{(a and b) and c} \flecha
   (\metodo{gate}, \lin{NetlistBuilder.java}{280}). \\
 Avisos & Salida sin asignar, señal leída y nunca asignada (se dibuja como entrada implícita),
   varias asignaciones al mismo destino (se dibuja la primera), asignación a una entrada
-  (error) y asignaciones circulares entre señales. \\
+  (error) y asignaciones circulares entre señales. Desde \texttt{59586d9}, si la señal o la
+  salida se asigna dentro de un bloque omitido (\texttt{assignedInSkipped}), el aviso lo dice
+  con la línea en lugar de «nunca se le asigna un valor» o «no tiene ninguna asignación».
+  Pruebas: \clase{NetlistBuilderProcessTest}. \\
 \end{ficha}
 
 \subsection{\clase{CircuitLayout}}
@@ -774,6 +784,9 @@ Commit & Cambio \\
   los \clase{JSplitPane}. En \clase{VhdlEditorPanel}: subrayados, tooltip y \metodo{goTo}. \\
 \texttt{f157a2b} & \archivo{pom.xml}: \texttt{Main-Class} en el manifiesto para que
   \texttt{java -jar} funcione. \\
+\texttt{59586d9} & (2026-11-17, rama \texttt{ufbr-v0.1}) Dibujo: sin aviso falso para las
+  señales asignadas dentro de un \texttt{process}; \texttt{Design.assignedInSkipped},
+  \metodo{VhdlParser.noteSkippedTargets} y los dos avisos de \clase{NetlistBuilder}. \\
 \bottomrule
 \end{tabularx}
 \end{table}

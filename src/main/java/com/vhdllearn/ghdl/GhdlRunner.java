@@ -1,8 +1,8 @@
 package com.vhdllearn.ghdl;
 
-import java.io.File;
+import com.vhdllearn.util.Executables;
+import com.vhdllearn.util.ProcessRunner;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -13,7 +13,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -26,8 +25,8 @@ import java.util.stream.Stream;
  * ({@code ghdl --elab-run}). Los mensajes se devuelven ya interpretados como
  * {@link GhdlDiagnostic}.
  *
- * <p>El ejecutable se busca en la propiedad {@code -Dghdl.path=...}, en la
- * variable de entorno {@code GHDL} y, si no, en el {@code PATH}.
+ * <p>El ejecutable se busca con {@link Executables}: propiedad
+ * {@code -Dghdl.path=...}, variable de entorno {@code GHDL} y, si no, el {@code PATH}.
  */
 public final class GhdlRunner {
 
@@ -84,25 +83,7 @@ public final class GhdlRunner {
     }
 
     private static Optional<Path> findExecutable() {
-        for (String explicit : new String[]{System.getProperty("ghdl.path"), System.getenv("GHDL")}) {
-            if (explicit != null && !explicit.isBlank() && Files.isExecutable(Path.of(explicit))) {
-                return Optional.of(Path.of(explicit));
-            }
-        }
-        String path = System.getenv("PATH");
-        if (path == null) {
-            return Optional.empty();
-        }
-        boolean windows = System.getProperty("os.name", "").toLowerCase().contains("win");
-        for (String dir : path.split(File.pathSeparator)) {
-            for (String name : windows ? new String[]{"ghdl.exe", "ghdl"} : new String[]{"ghdl"}) {
-                Path p = Path.of(dir, name);
-                if (Files.isRegularFile(p) && Files.isExecutable(p)) {
-                    return Optional.of(p);
-                }
-            }
-        }
-        return Optional.empty();
+        return Executables.find("ghdl");
     }
 
     public Path executable() {
@@ -228,49 +209,14 @@ public final class GhdlRunner {
         List<String> cmd = new ArrayList<>();
         cmd.add(executable.toString());
         cmd.addAll(args);
-        try {
-            Process p = new ProcessBuilder(cmd).directory(dir.toFile()).redirectErrorStream(true).start();
-            p.getOutputStream().close();
-            StringBuilder out = new StringBuilder();
-            Thread reader = new Thread(() -> readCapped(p.getInputStream(), out), "ghdl-salida");
-            reader.setDaemon(true);
-            reader.start();
-            boolean finished = p.waitFor(timeoutS, TimeUnit.SECONDS);
-            if (!finished) {
-                p.descendants().forEach(ProcessHandle::destroyForcibly);
-                p.destroyForcibly();
-                p.waitFor(5, TimeUnit.SECONDS);
-            }
-            reader.join(2000);
-            synchronized (out) {
-                return new Exec(finished ? p.exitValue() : -1, out.toString(), !finished);
-            }
-        } catch (IOException ex) {
-            return new Exec(-1, "No se pudo ejecutar GHDL: " + ex.getMessage() + "\n", false);
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            return new Exec(-1, "Ejecución de GHDL interrumpida.\n", false);
+        ProcessRunner.Result r = ProcessRunner.run(cmd, dir, timeoutS, MAX_OUTPUT_CHARS);
+        if (r.launchError() != null) {
+            String msg = ProcessRunner.INTERRUPTED.equals(r.launchError())
+                    ? "Ejecución de GHDL interrumpida.\n"
+                    : "No se pudo ejecutar GHDL: " + r.launchError() + "\n";
+            return new Exec(-1, msg, false);
         }
-    }
-
-    private static void readCapped(InputStream in, StringBuilder out) {
-        byte[] buf = new byte[8192];
-        boolean truncated = false;
-        try (in) {
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                synchronized (out) {
-                    if (out.length() < MAX_OUTPUT_CHARS) {
-                        out.append(new String(buf, 0, n, StandardCharsets.UTF_8));
-                    } else if (!truncated) {
-                        out.append("\n… (salida truncada)\n");
-                        truncated = true;
-                    }
-                }
-            }
-        } catch (IOException ignored) {
-            // el proceso terminó o fue destruido
-        }
+        return new Exec(r.exitCode(), r.output(), r.timedOut());
     }
 
     private static String header(String prog, List<String> args) {

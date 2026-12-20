@@ -1,0 +1,1993 @@
+# Arty Z7-20 (Digilent) — descripción de tarjeta UFBR.
+#
+# Pines, relojes y direcciones: importados con 'ufbr import' del XDC master
+# oficial de Digilent (sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc) y cruzados
+# en los tests con el pinout de los board files (board-files-A.0/part0_pins.xml).
+# Tarjeta y FPGA: board files oficiales de Digilent (board-files-A.0/board.xml).
+# Sustituye a la tarjeta del mismo id que se descargaba de LiteX-boards, cuyo part
+# era 'inferred'. Polaridad y pull: ninguna fuente los indica → unknown (en la placa
+# del usuario LED, SW y BTN se vieron activos a nivel alto, 2026-11-17).
+# Comprueba cualquier cambio con: ufbr boards check digilent-arty-z7-20
+schema_version: 1
+id: digilent-arty-z7-20
+board:
+  name:
+    value: Arty Z7-20
+    confidence: documented
+    source: sources/digilent-arty-z7-20/board-files-A.0/board.xml:25
+  manufacturer:
+    value: Digilent
+    confidence: documented
+    source: sources/digilent-arty-z7-20/board-files-A.0/board.xml:25
+  revision:
+    value: A.0
+    confidence: documented
+    source: sources/digilent-arty-z7-20/board-files-A.0/board.xml:27
+fpga:
+  vendor:
+    value: xilinx
+    confidence: documented
+    source: sources/digilent-arty-z7-20/board-files-A.0/board.xml:32
+  family:
+    value: zynq-7000
+    confidence: inferred
+    source: "derivado del part xc7z020clg400-1: el prefijo xc7z corresponde a Zynq-7000"
+  device:
+    value: xc7z020
+    confidence: documented
+    source: sources/digilent-arty-z7-20/board-files-A.0/board.xml:32
+  package:
+    value: clg400
+    confidence: documented
+    source: sources/digilent-arty-z7-20/board-files-A.0/board.xml:32
+  speed_grade:
+    value: "-1"
+    confidence: documented
+    source: sources/digilent-arty-z7-20/board-files-A.0/board.xml:32
+  part:
+    value: xc7z020clg400-1
+    confidence: documented
+    source: sources/digilent-arty-z7-20/board-files-A.0/board.xml:32
+clocks:
+  - id: clk
+    description: Clock Signal
+    frequency_hz:
+      value: 125000000
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:8
+    pin:
+      pin: H16
+      iostandard: LVCMOS33
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:7
+resources:
+  - id: sw
+    kind: switch
+    description: Switches
+    direction:
+      value: input
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:10
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 0
+        pin: M20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:11
+      - index: 1
+        pin: M19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:12
+  - id: led4
+    kind: rgb_led
+    description: RGB LEDs
+    direction:
+      value: output
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:14
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - signal: b
+        pin: L15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:15
+      - signal: g
+        pin: G17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:16
+      - signal: r
+        pin: N15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:17
+  - id: led5
+    kind: rgb_led
+    description: RGB LEDs
+    direction:
+      value: output
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:14
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - signal: b
+        pin: G14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:18
+      - signal: g
+        pin: L14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:19
+      - signal: r
+        pin: M15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:20
+  - id: led
+    kind: led
+    description: LEDs
+    direction:
+      value: output
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:22
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 0
+        pin: R14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:23
+      - index: 1
+        pin: P14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:24
+      - index: 2
+        pin: N16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:25
+      - index: 3
+        pin: M14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:26
+  - id: btn
+    kind: button
+    description: Buttons
+    direction:
+      value: input
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:28
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 0
+        pin: D19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:29
+      - index: 1
+        pin: D20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:30
+      - index: 2
+        pin: L20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:31
+      - index: 3
+        pin: L19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:32
+  - id: ja_p
+    kind: pmod
+    description: Pmod Header JA
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:34
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 1
+        pin: Y18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:35
+      - index: 2
+        pin: Y16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:37
+      - index: 3
+        pin: U18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:39
+      - index: 4
+        pin: W18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:41
+  - id: ja_n
+    kind: pmod
+    description: Pmod Header JA
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:34
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 1
+        pin: Y19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:36
+      - index: 2
+        pin: Y17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:38
+      - index: 3
+        pin: U19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:40
+      - index: 4
+        pin: W19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:42
+  - id: jb_p
+    kind: pmod
+    description: Pmod Header JB
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:44
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 1
+        pin: W14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:45
+      - index: 2
+        pin: T11
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:47
+      - index: 3
+        pin: V16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:49
+      - index: 4
+        pin: V12
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:51
+  - id: jb_n
+    kind: pmod
+    description: Pmod Header JB
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:44
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 1
+        pin: Y14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:46
+      - index: 2
+        pin: T10
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:48
+      - index: 3
+        pin: W16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:50
+      - index: 4
+        pin: W13
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:52
+  - id: aud_pwm
+    kind: audio
+    description: Audio Out
+    direction:
+      confidence: unknown
+      source: la sección 'Audio Out' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: R18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:55
+  - id: aud_sd
+    kind: audio
+    description: Audio Out
+    direction:
+      confidence: unknown
+      source: la sección 'Audio Out' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: T17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:56
+  - id: crypto_sda
+    kind: other
+    description: Crypto SDA
+    direction:
+      confidence: unknown
+      source: la sección 'Crypto SDA' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: J15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:59
+  - id: hdmi_rx_cec
+    kind: video
+    description: HDMI RX Signals
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI RX Signals' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: H17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:62
+  - id: hdmi_rx_clk_n
+    kind: video
+    description: HDMI RX Signals
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI RX Signals' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: P19
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:63
+  - id: hdmi_rx_clk_p
+    kind: video
+    description: HDMI RX Signals
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI RX Signals' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: N18
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:64
+  - id: hdmi_rx_d_n
+    kind: video
+    description: HDMI RX Signals
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI RX Signals' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 0
+        pin: W20
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:65
+      - index: 1
+        pin: U20
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:67
+      - index: 2
+        pin: P20
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:69
+  - id: hdmi_rx_d_p
+    kind: video
+    description: HDMI RX Signals
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI RX Signals' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 0
+        pin: V20
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:66
+      - index: 1
+        pin: T20
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:68
+      - index: 2
+        pin: N20
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:70
+  - id: hdmi_rx_hpd
+    kind: video
+    description: HDMI RX Signals
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI RX Signals' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: T19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:71
+  - id: hdmi_rx_scl
+    kind: video
+    description: HDMI RX Signals
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI RX Signals' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: U14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:72
+  - id: hdmi_rx_sda
+    kind: video
+    description: HDMI RX Signals
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI RX Signals' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: U15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:73
+  - id: hdmi_tx_cec
+    kind: video
+    description: HDMI TX Signals
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI TX Signals' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: G15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:76
+  - id: hdmi_tx_clk_n
+    kind: video
+    description: HDMI TX Signals
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI TX Signals' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: L17
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:77
+  - id: hdmi_tx_clk_p
+    kind: video
+    description: HDMI TX Signals
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI TX Signals' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: L16
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:78
+  - id: hdmi_tx_d_n
+    kind: video
+    description: HDMI TX Signals
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI TX Signals' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 0
+        pin: K18
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:79
+      - index: 1
+        pin: J19
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:81
+      - index: 2
+        pin: H18
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:83
+  - id: hdmi_tx_d_p
+    kind: video
+    description: HDMI TX Signals
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI TX Signals' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - index: 0
+        pin: K17
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:80
+      - index: 1
+        pin: K19
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:82
+      - index: 2
+        pin: J18
+        iostandard: TMDS_33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:84
+  - id: hdmi_tx_hpdn
+    kind: video
+    description: HDMI TX Signals
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI TX Signals' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: R19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:85
+  - id: hdmi_tx_scl
+    kind: video
+    description: HDMI TX Signals
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI TX Signals' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: M17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:86
+  - id: hdmi_tx_sda
+    kind: video
+    description: HDMI TX Signals
+    direction:
+      confidence: unknown
+      source: la sección 'HDMI TX Signals' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: M18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:87
+  - id: ck_io0
+    kind: gpio
+    description: ChipKit Outer Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:89
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: T14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:90
+  - id: ck_io1
+    kind: gpio
+    description: ChipKit Outer Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:89
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: U12
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:91
+  - id: ck_io2
+    kind: gpio
+    description: ChipKit Outer Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:89
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: U13
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:92
+  - id: ck_io3
+    kind: gpio
+    description: ChipKit Outer Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:89
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: V13
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:93
+  - id: ck_io4
+    kind: gpio
+    description: ChipKit Outer Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:89
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: V15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:94
+  - id: ck_io5
+    kind: gpio
+    description: ChipKit Outer Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:89
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: T15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:95
+  - id: ck_io6
+    kind: gpio
+    description: ChipKit Outer Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:89
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: R16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:96
+  - id: ck_io7
+    kind: gpio
+    description: ChipKit Outer Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:89
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: U17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:97
+  - id: ck_io8
+    kind: gpio
+    description: ChipKit Outer Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:89
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: V17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:98
+  - id: ck_io9
+    kind: gpio
+    description: ChipKit Outer Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:89
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: V18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:99
+  - id: ck_io10
+    kind: gpio
+    description: ChipKit Outer Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:89
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: T16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:100
+  - id: ck_io11
+    kind: gpio
+    description: ChipKit Outer Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:89
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: R17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:101
+  - id: ck_io12
+    kind: gpio
+    description: ChipKit Outer Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:89
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: P18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:102
+  - id: ck_io13
+    kind: gpio
+    description: ChipKit Outer Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:89
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: N17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:103
+  - id: ck_io26
+    kind: gpio
+    description: ChipKit Inner Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:105
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: U5
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:106
+  - id: ck_io27
+    kind: gpio
+    description: ChipKit Inner Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:105
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: V5
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:107
+  - id: ck_io28
+    kind: gpio
+    description: ChipKit Inner Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:105
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: V6
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:108
+  - id: ck_io29
+    kind: gpio
+    description: ChipKit Inner Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:105
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: U7
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:109
+  - id: ck_io30
+    kind: gpio
+    description: ChipKit Inner Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:105
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: V7
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:110
+  - id: ck_io31
+    kind: gpio
+    description: ChipKit Inner Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:105
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: U8
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:111
+  - id: ck_io32
+    kind: gpio
+    description: ChipKit Inner Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:105
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: V8
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:112
+  - id: ck_io33
+    kind: gpio
+    description: ChipKit Inner Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:105
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: V10
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:113
+  - id: ck_io34
+    kind: gpio
+    description: ChipKit Inner Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:105
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: W10
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:114
+  - id: ck_io35
+    kind: gpio
+    description: ChipKit Inner Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:105
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: W6
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:115
+  - id: ck_io36
+    kind: gpio
+    description: ChipKit Inner Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:105
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: Y6
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:116
+  - id: ck_io37
+    kind: gpio
+    description: ChipKit Inner Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:105
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: Y7
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:117
+  - id: ck_io38
+    kind: gpio
+    description: ChipKit Inner Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:105
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: W8
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:118
+  - id: ck_io39
+    kind: gpio
+    description: ChipKit Inner Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:105
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: Y8
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:119
+  - id: ck_io40
+    kind: gpio
+    description: ChipKit Inner Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:105
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: W9
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:120
+  - id: ck_io41
+    kind: gpio
+    description: ChipKit Inner Digital Header
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:105
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: Y9
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:121
+  - id: vaux1_0_v_n
+    kind: other
+    description: ChipKit Outer Analog Header - as Single-Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Outer Analog Header - as Single-Ended Analog Inputs'
+        no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: D18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:127
+  - id: vaux1_0_v_p
+    kind: other
+    description: ChipKit Outer Analog Header - as Single-Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Outer Analog Header - as Single-Ended Analog Inputs'
+        no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: E17
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:128
+  - id: vaux9_0_v_n
+    kind: other
+    description: ChipKit Outer Analog Header - as Single-Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Outer Analog Header - as Single-Ended Analog Inputs'
+        no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: E19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:129
+  - id: vaux9_0_v_p
+    kind: other
+    description: ChipKit Outer Analog Header - as Single-Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Outer Analog Header - as Single-Ended Analog Inputs'
+        no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: E18
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:130
+  - id: vaux6_0_v_n
+    kind: other
+    description: ChipKit Outer Analog Header - as Single-Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Outer Analog Header - as Single-Ended Analog Inputs'
+        no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: J14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:131
+  - id: vaux6_0_v_p
+    kind: other
+    description: ChipKit Outer Analog Header - as Single-Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Outer Analog Header - as Single-Ended Analog Inputs'
+        no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: K14
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:132
+  - id: vaux15_0_v_n
+    kind: other
+    description: ChipKit Outer Analog Header - as Single-Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Outer Analog Header - as Single-Ended Analog Inputs'
+        no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: J16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:133
+  - id: vaux15_0_v_p
+    kind: other
+    description: ChipKit Outer Analog Header - as Single-Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Outer Analog Header - as Single-Ended Analog Inputs'
+        no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: K16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:134
+  - id: vaux5_0_v_n
+    kind: other
+    description: ChipKit Outer Analog Header - as Single-Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Outer Analog Header - as Single-Ended Analog Inputs'
+        no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: H20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:135
+  - id: vaux5_0_v_p
+    kind: other
+    description: ChipKit Outer Analog Header - as Single-Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Outer Analog Header - as Single-Ended Analog Inputs'
+        no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: J20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:136
+  - id: vaux13_0_v_n
+    kind: other
+    description: ChipKit Outer Analog Header - as Single-Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Outer Analog Header - as Single-Ended Analog Inputs'
+        no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: G20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:137
+  - id: vaux13_0_v_p
+    kind: other
+    description: ChipKit Outer Analog Header - as Single-Ended Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Outer Analog Header - as Single-Ended Analog Inputs'
+        no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: G19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:138
+  - id: ck_a0
+    kind: other
+    description: ChipKit Outer Analog Header - as Digital I/O
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Outer Analog Header - as Digital I/O' no permite
+        saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: Y11
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:141
+  - id: ck_a1
+    kind: other
+    description: ChipKit Outer Analog Header - as Digital I/O
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Outer Analog Header - as Digital I/O' no permite
+        saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: Y12
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:142
+  - id: ck_a2
+    kind: other
+    description: ChipKit Outer Analog Header - as Digital I/O
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Outer Analog Header - as Digital I/O' no permite
+        saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: W11
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:143
+  - id: ck_a3
+    kind: other
+    description: ChipKit Outer Analog Header - as Digital I/O
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Outer Analog Header - as Digital I/O' no permite
+        saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: V11
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:144
+  - id: ck_a4
+    kind: other
+    description: ChipKit Outer Analog Header - as Digital I/O
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Outer Analog Header - as Digital I/O' no permite
+        saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: T5
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:145
+  - id: ck_a5
+    kind: other
+    description: ChipKit Outer Analog Header - as Digital I/O
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Outer Analog Header - as Digital I/O' no permite
+        saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: U10
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:146
+  - id: vaux12_0_v_p
+    kind: other
+    description: ChipKit Inner Analog Header - as Differential Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Inner Analog Header - as Differential Analog Inputs'
+        no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: F19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:152
+  - id: vaux12_0_v_n
+    kind: other
+    description: ChipKit Inner Analog Header - as Differential Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Inner Analog Header - as Differential Analog Inputs'
+        no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: F20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:153
+  - id: vaux0_0_v_p
+    kind: other
+    description: ChipKit Inner Analog Header - as Differential Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Inner Analog Header - as Differential Analog Inputs'
+        no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: C20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:154
+  - id: vaux0_0_v_n
+    kind: other
+    description: ChipKit Inner Analog Header - as Differential Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Inner Analog Header - as Differential Analog Inputs'
+        no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: B20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:155
+  - id: vaux8_0_v_p
+    kind: other
+    description: ChipKit Inner Analog Header - as Differential Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Inner Analog Header - as Differential Analog Inputs'
+        no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: B19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:156
+  - id: vaux8_0_v_n
+    kind: other
+    description: ChipKit Inner Analog Header - as Differential Analog Inputs
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Inner Analog Header - as Differential Analog Inputs'
+        no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: A20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:157
+  - id: ck_a6
+    kind: other
+    description: ChipKit Inner Analog Header - as Digital I/O
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Inner Analog Header - as Digital I/O' no permite
+        saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: F19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:160
+  - id: ck_a7
+    kind: other
+    description: ChipKit Inner Analog Header - as Digital I/O
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Inner Analog Header - as Digital I/O' no permite
+        saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: F20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:161
+  - id: ck_a8
+    kind: other
+    description: ChipKit Inner Analog Header - as Digital I/O
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Inner Analog Header - as Digital I/O' no permite
+        saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: C20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:162
+  - id: ck_a9
+    kind: other
+    description: ChipKit Inner Analog Header - as Digital I/O
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Inner Analog Header - as Digital I/O' no permite
+        saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: B20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:163
+  - id: ck_a10
+    kind: other
+    description: ChipKit Inner Analog Header - as Digital I/O
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Inner Analog Header - as Digital I/O' no permite
+        saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: B19
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:164
+  - id: ck_a11
+    kind: other
+    description: ChipKit Inner Analog Header - as Digital I/O
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit Inner Analog Header - as Digital I/O' no permite
+        saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: A20
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:165
+  - id: ck_miso
+    kind: spi
+    description: ChipKit SPI
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit SPI' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: W15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:169
+  - id: ck_mosi
+    kind: spi
+    description: ChipKit SPI
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit SPI' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: T12
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:170
+  - id: ck_sck
+    kind: spi
+    description: ChipKit SPI
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit SPI' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: H15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:171
+  - id: ck_ss
+    kind: spi
+    description: ChipKit SPI
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit SPI' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: F16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:172
+  - id: ck_scl
+    kind: i2c
+    description: ChipKit I2C
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit I2C' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: P16
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:175
+  - id: ck_sda
+    kind: i2c
+    description: ChipKit I2C
+    direction:
+      confidence: unknown
+      source: la sección 'ChipKit I2C' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: P15
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:176
+  - id: ck_ioa
+    kind: gpio
+    description: Misc. ChipKit Ports
+    direction:
+      value: inout
+      confidence: documented
+      source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:178
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: Y13
+        iostandard: LVCMOS33
+        confidence: documented
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:179
+  - id: netic20_f17
+    kind: other
+    description: Not Connected Pins
+    direction:
+      confidence: unknown
+      source: la sección 'Not Connected Pins' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: F17
+        confidence: unknown
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:182
+  - id: netic20_g18
+    kind: other
+    description: Not Connected Pins
+    direction:
+      confidence: unknown
+      source: la sección 'Not Connected Pins' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: G18
+        confidence: unknown
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:183
+  - id: netic20_t9
+    kind: other
+    description: Not Connected Pins
+    direction:
+      confidence: unknown
+      source: la sección 'Not Connected Pins' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: T9
+        confidence: unknown
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:184
+  - id: netic20_u9
+    kind: other
+    description: Not Connected Pins
+    direction:
+      confidence: unknown
+      source: la sección 'Not Connected Pins' no permite saber la dirección
+    active_level:
+      confidence: unknown
+      source: el XDC no lo indica
+    pull:
+      confidence: unknown
+      source: el XDC no lo indica
+    pins:
+      - pin: U9
+        confidence: unknown
+        source: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc:185
+sources:
+  - file: sources/digilent-arty-z7-20/Arty-Z7-20-Master.xdc
+    url: https://raw.githubusercontent.com/Digilent/digilent-xdc/00a3404901f35aa9567b01ecb3f2c233b6efe9f4/Arty-Z7-20-Master.xdc
+    sha256: bfdb236bfbd3a575c86c25aaa2f8d155075a5b4b03ec46503ab2533a777bada5
+    description: XDC master oficial de Digilent (repositorio Digilent/digilent-xdc, MIT)
+  - file: sources/digilent-arty-z7-20/board-files-A.0/board.xml
+    url: https://raw.githubusercontent.com/Digilent/vivado-boards/3f67d8f827bf83bb6a16b4879e4fdad68b8443e8/new/board_files/arty-z7-20/A.0/board.xml
+    sha256: 373a4ad1b9deae4406dbd9b91d29f04d70b88f6214dce9bf72cb3e64d290b372
+    description: board files oficiales de Digilent, revisión A.0 (repositorio Digilent/vivado-boards, MIT)
+  - file: sources/digilent-arty-z7-20/board-files-A.0/part0_pins.xml
+    url: https://raw.githubusercontent.com/Digilent/vivado-boards/2b95c5cfe35d3eea29e7c692dcc0893a1ab41cf7/new/board_files/arty-z7-20/A.0/part0_pins.xml
+    sha256: 55067bd29e0e2a0d3ae81cba404533097b5d30d5e045e3cae8b1aa0d2e30a373
+    description: pinout de los board files de Digilent; se usa para cruzar los pines del XDC

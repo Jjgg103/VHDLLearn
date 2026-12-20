@@ -340,7 +340,7 @@ qué había cargado antes y qué LED exactamente.
 ```sh
 cd ~/VHDL_learn/VHDLLearn
 git switch ufbr-v0.1
-mvn package                    # 220 tests
+mvn package                    # 245 tests
 ./ufbr boards check            # ✔ boards/pynq-z2.yaml
 ./ufbr boards search basys     # descarga el catálogo la primera vez
 ./ufbr boards list             # incluidas y descargadas

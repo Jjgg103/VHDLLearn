@@ -66,6 +66,11 @@ public final class SourceCitations {
         for (SourceDocument d : b.sources()) {
             declared.put(d.file(), d);
             Optional<byte[]> data = files.apply(d.file());
+            if (data.isEmpty() && d.external()) {
+                out.add(Problem.note(origin, "fuente externa no incluida: " + d.file()
+                        + "; sus citas no se comprueban (cómo obtenerla: boards/sources/SOURCES.md)"));
+                continue;
+            }
             if (data.isEmpty()) {
                 out.add(Problem.error(origin, "fuente declarada pero no encontrada: " + d.file()));
                 continue;

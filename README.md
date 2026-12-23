@@ -30,7 +30,7 @@ puede instalar en la máquina de desarrollo); el objetivo es un flujo libre
 | A | «Adaptar»: reescribe el VHDL para la tarjeta reconocida (conexiones, anchos, reloj) con vista previa (`ufbr adapt`) | ✔ (2026-11-17, probado con una Arty Z7-20) |
 | 7 | Validación con placas reales | PYNQ-Z1 ✔ (2026-11-12), Arty Z7-20 ✔ (2026-11-17) |
 
-245 tests en verde. Probado con una PYNQ-Z1 real: `detect` la reconoce (2026-11-11) y
+246 tests en verde. Probado con una PYNQ-Z1 real: `detect` la reconoce (2026-11-11) y
 `ufbr build ... --program` compila y carga diseños que funcionan en ella (2026-11-12).
 El hito R se probó también con la PYNQ-Z1 real (2026-11-17).
 
@@ -176,7 +176,7 @@ Lista completa: **`docs/PENDIENTE.md`**. Contexto: `docs/ufbr_guia_tecnica.pdf` 
 ```sh
 cd ~/VHDL_learn/VHDLLearn
 git switch ufbr-v0.1 && git pull
-mvn package                         # 245 tests
+mvn package                         # 246 tests (7 se omiten sin boards/sources/descargar_tul.sh)
 source ~/opt/fpga-libre.sh && ./ufbr doctor
 ```
 
@@ -196,3 +196,7 @@ source ~/opt/fpga-libre.sh && ./ufbr doctor
    (Tcl non-project, sin poder ejecutarlo aquí). Ojo: usar `yosys -m ghdl`, no
    `ghdl --synth --out=verilog`, que convierte `std_logic_vector(0 downto 0)` en escalar.
 4. Después: `program` (hito 6), lectura de informes (hito 5), Basys 3 (hito 7).
+
+## Licencia
+
+[MIT](LICENSE) © 2026 Juan José García Gil. Los componentes y datos de terceros conservan su propia licencia: ver [`AVISOS_TERCEROS.md`](AVISOS_TERCEROS.md).

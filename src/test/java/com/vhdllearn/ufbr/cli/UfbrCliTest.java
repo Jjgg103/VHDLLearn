@@ -111,12 +111,25 @@ class UfbrCliTest {
 
     @Test
     void boardsCheckDetectaUnPinManipulado(@TempDir Path tmp) throws IOException {
-        String yaml = Files.readString(Path.of("boards/pynq-z2.yaml"))
+        String yaml = Files.readString(Path.of("boards/digilent-arty-z7-20.yaml"))
                 .replaceFirst("pin: R14", "pin: R15");
-        Path f = tmp.resolve("pynq-z2.yaml");
+        Path f = tmp.resolve("digilent-arty-z7-20.yaml");
         Files.writeString(f, yaml);
         assertEquals(UfbrCli.EXIT_FAILURE, run("boards", "check", f.toString(), "--boards-dir", "boards"));
         assertTrue(out().contains("no contiene el pin R15"), out());
+    }
+
+    /** Una fuente que no se puede distribuir puede faltar; cualquier otra, no. */
+    @Test
+    void boardsCheckSoloPerdonaLasFuentesExternas(@TempDir Path tmp) throws IOException {
+        String yaml = Files.readString(Path.of("boards/pynq-z2.yaml"));
+        Files.writeString(tmp.resolve("pynq-z2.yaml"), yaml);
+        assertEquals(UfbrCli.EXIT_OK, run("boards", "check", "--boards-dir", tmp.toString(), "--verbose"), out());
+        assertTrue(out().contains("fuente externa no incluida"), out());
+
+        Files.writeString(tmp.resolve("pynq-z2.yaml"), yaml.replace("    external: true\n", ""));
+        assertEquals(UfbrCli.EXIT_FAILURE, run("boards", "check", "--boards-dir", tmp.toString()));
+        assertTrue(out().contains("fuente declarada pero no encontrada"), out());
     }
 
     @Test

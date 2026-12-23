@@ -1714,11 +1714,14 @@ sources:
     url: https://dpoauwgwqsy2x.cloudfront.net/Download/pynq-z2_v1.0.xdc.zip
     sha256: 07441e999bac956c77e78091c782cade278efc5a78affc51e5b12b4800b1fe73
     description: XDC master oficial de TUL (PYNQ-Z2 v1.0.xdc dentro del ZIP)
+    external: true
   - file: sources/pynq-z2/board-files-A.0/board.xml
     url: https://dpoauwgwqsy2x.cloudfront.net/Download/pynq-z2.zip
     sha256: a565dcb39737d551cbbbb73c0053b973c40bb3dce2274943370d3032c0fea9ae
     description: board files oficiales de TUL, revisión A.0 (pynq-z2/A.0/board.xml dentro del ZIP)
+    external: true
   - file: sources/pynq-z2/board-files-A.0/part0_pins.xml
     url: https://dpoauwgwqsy2x.cloudfront.net/Download/pynq-z2.zip
     sha256: 3c809473938e135a925b563b5371c8687ee05c4089376e7318c0c56524cc8a0f
     description: pinout de los board files de TUL; se usa para cruzar los pines del XDC
+    external: true

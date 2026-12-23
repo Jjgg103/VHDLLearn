@@ -6,6 +6,12 @@
     <version>1.0-SNAPSHOT</version>
     <packaging>jar</packaging>
     <name>VHDLLearn</name>
+    <licenses>
+        <license>
+            <name>MIT</name>
+            <url>https://opensource.org/license/mit</url>
+        </license>
+    </licenses>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -55,6 +61,21 @@
                 <includes>
                     <include>*.yaml</include>
                     <include>sources/**</include>
+                </includes>
+                <!-- Archivos de TUL, sin licencia de redistribución: no van en el jar aunque se
+                     hayan descargado con boards/sources/descargar_tul.sh -->
+                <excludes>
+                    <exclude>sources/pynq-z2/**</exclude>
+                    <exclude>sources/*.sh</exclude>
+                </excludes>
+            </resource>
+            <resource>
+                <directory>${project.basedir}</directory>
+                <targetPath>META-INF/vhdllearn</targetPath>
+                <includes>
+                    <include>LICENSE</include>
+                    <include>AVISOS_TERCEROS.md</include>
+                    <include>licencias/**</include>
                 </includes>
             </resource>
         </resources>

@@ -20,3 +20,6 @@ nbactions.xml
 ejemplos/*/build/
 ejemplos/*/sim/
 *.ghw
+
+# Fuentes de TUL: sin licencia de redistribución (boards/sources/descargar_tul.sh)
+boards/sources/pynq-z2/

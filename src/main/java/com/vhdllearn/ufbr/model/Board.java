@@ -33,8 +33,16 @@ public record Board(
      * @param file   ruta relativa a {@code boards/}
      * @param url    de dónde se obtuvo
      * @param sha256 huella del archivo guardado, para detectar cambios
+     * @param external si el archivo no se distribuye con UFBR (su autor no publica una licencia que
+     *               lo permita): puede faltar, y entonces sus citas no se comprueban
      */
-    public record SourceDocument(String file, String url, String sha256, String description) {
+    public record SourceDocument(String file, String url, String sha256, String description,
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                    com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT) boolean external) {
+
+        public SourceDocument(String file, String url, String sha256, String description) {
+            this(file, url, sha256, description, false);
+        }
     }
 
     public Optional<Resource> resource(String id) {

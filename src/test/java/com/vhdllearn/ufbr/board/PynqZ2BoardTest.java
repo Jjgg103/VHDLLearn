@@ -3,6 +3,7 @@ package com.vhdllearn.ufbr.board;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.vhdllearn.ufbr.importer.Importer;
 import com.vhdllearn.ufbr.importer.XdcImporter;
@@ -22,7 +23,10 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-/** La tarjeta del curso, contra sus dos fuentes oficiales. */
+/**
+ * La tarjeta del curso, contra sus dos fuentes oficiales. Esas fuentes son de TUL y no se
+ * distribuyen: lo que las lee se omite si no se descargaron con boards/sources/descargar_tul.sh.
+ */
 class PynqZ2BoardTest {
 
     private static final BoardRepository REPO = BoardRepository.fromDirectory(Path.of("boards"));
@@ -72,7 +76,9 @@ class PynqZ2BoardTest {
      */
     @Test
     void coincideConElPinoutDeLosBoardFilesOMarcaLaContradiccion() throws IOException {
-        String xml = Files.readString(Path.of("boards/sources/pynq-z2/board-files-A.0/part0_pins.xml"));
+        Path pinout = Path.of("boards/sources/pynq-z2/board-files-A.0/part0_pins.xml");
+        assumeTrue(Files.exists(pinout), "falta la fuente de TUL: boards/sources/descargar_tul.sh");
+        String xml = Files.readString(pinout);
         Matcher m = Pattern.compile("<pin [^>]*iostandard=\"(\\w+)\"[^>]*loc=\"(\\w+)\"").matcher(xml);
         Map<String, List<PinSpec>> yaml = new HashMap<>();
         board.allPins().forEach(p -> yaml.computeIfAbsent(p.pin(), k -> new ArrayList<>()).add(p));
@@ -103,6 +109,8 @@ class PynqZ2BoardTest {
     @Test
     void esFielAlXdcImportado() throws IOException {
         String cite = "sources/pynq-z2/PYNQ-Z2_v1.0.xdc";
+        assumeTrue(Files.exists(Path.of("boards").resolve(cite)),
+                "falta la fuente de TUL: boards/sources/descargar_tul.sh");
         Importer.Result r = new XdcImporter().importFrom(
                 new Importer.Request(Path.of("boards").resolve(cite), "pynq-z2", cite, null));
         assertFalse(r.issues().stream().anyMatch(Problem::isError));

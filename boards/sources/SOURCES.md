@@ -4,6 +4,18 @@ Cada pin que aparece en `boards/*.yaml` debe citar en `source` uno de estos
 archivos (con su línea). Los archivos se guardan **sin modificar**, tal como
 se descargaron, para poder comprobar la cita en cualquier momento.
 
+**Los archivos de `pynq-z2/` no están en el repositorio.** TUL los publica para
+descargar, pero sin una licencia que permita redistribuirlos. Para tenerlos (y
+que `ufbr boards check` y las pruebas comprueben también esas citas):
+
+```sh
+boards/sources/descargar_tul.sh    # los descarga de TUL y verifica su SHA-256
+```
+
+Sin ellos todo funciona igual: `boards/pynq-z2.yaml` los marca con
+`external: true` y sus citas quedan sin comprobar, con una nota. Las licencias
+de los demás archivos están en `AVISOS_TERCEROS.md`.
+
 | Archivo | Tarjeta | Origen | Descargado | SHA-256 |
 |---|---|---|---|---|
 | `pynq-z2/PYNQ-Z2_v1.0.xdc` | PYNQ-Z2 (TUL) | `PYNQ-Z2 v1.0.xdc` dentro de `pynq-z2_v1.0.xdc.zip`, enlazado como *Pynq-Z2 Master XDC constraints* desde la documentación oficial de PYNQ (<https://pynq.readthedocs.io/en/v3.1/overlay_design_methodology/board_settings.html>). Descarga: <https://dpoauwgwqsy2x.cloudfront.net/Download/pynq-z2_v1.0.xdc.zip> (ZIP fechado 2020-08-20). El nombre original tenía un espacio; solo se renombró. | 2026-11-09 | `07441e999bac956c77e78091c782cade278efc5a78affc51e5b12b4800b1fe73` |

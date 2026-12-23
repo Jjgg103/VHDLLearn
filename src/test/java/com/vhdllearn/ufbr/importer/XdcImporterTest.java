@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.vhdllearn.ufbr.board.Problem;
 import com.vhdllearn.ufbr.model.Board;
@@ -28,6 +29,8 @@ class XdcImporterTest {
     private static final Path CURSO = Path.of("src/test/resources/ufbr/xdc/pynq_c_sintetico.xdc");
 
     private static Importer.Result run(Path file, String cite) throws IOException {
+        // el XDC de TUL no se distribuye; los demás archivos tienen que estar siempre
+        assumeTrue(file != PYNQ || Files.exists(PYNQ), "falta la fuente de TUL: boards/sources/descargar_tul.sh");
         return new XdcImporter().importFrom(new Importer.Request(file, "prueba", cite, null));
     }
 

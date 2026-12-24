@@ -1,7 +1,7 @@
 # VHDLLearn + UFBR
 
 **VHDLLearn** es un entorno gráfico para aprender VHDL: editor, dibujo del
-circuito, simulación con GHDL y, desde la rama `ufbr-v0.1`, una ventana para
+circuito, simulación con GHDL y una ventana para
 ver y reconocer las tarjetas FPGA conectadas. Ver `docs/guia_tecnica.pdf`.
 
 **UFBR** (*Universal FPGA Board Recognition*) es su línea de comandos para
@@ -14,7 +14,7 @@ las descargadas que dejan de usarse, salvo las que se marcan para mantener. Es i
 puede instalar en la máquina de desarrollo); el objetivo es un flujo libre
 (GHDL → yosys → nextpnr → openFPGALoader). Ver `docs/ARCHITECTURE.md`.
 
-## Estado (rama `ufbr-v0.1`, 2026-11-17)
+## Estado (2026-11-17)
 
 | Hito | Qué | Estado |
 |---|---|---|
@@ -175,7 +175,7 @@ Lista completa: **`docs/PENDIENTE.md`**. Contexto: `docs/ufbr_guia_tecnica.pdf` 
 
 ```sh
 cd ~/VHDL_learn/VHDLLearn
-git switch ufbr-v0.1 && git pull
+git pull
 mvn package                         # 246 tests (7 se omiten sin boards/sources/descargar_tul.sh)
 source ~/opt/fpga-libre.sh && ./ufbr doctor
 ```
